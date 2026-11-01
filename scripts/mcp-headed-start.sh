@@ -37,7 +37,7 @@ if [ -z "$WS_URL" ]; then
     exit 1
 fi
 
-exec npx @playwright/mcp@latest \
+exec npx --yes @playwright/mcp@0.0.84 \
     --cdp-endpoint "$WS_URL" \
     --ignore-https-errors \
     --output-dir /var/www/html/debug/mcp-artifacts \

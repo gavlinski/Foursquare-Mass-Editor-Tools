@@ -38,7 +38,7 @@ Brave --remote-debugging-port=9222
 | `scripts/playwright-inject-cookies.js` | Util para injeção de cookies |
 | `data/mcp/playwright/foursquare.storage-state.json` | Tokens salvos (git-ignored, chmod 600) |
 | `data/mcp/playwright/browsers/` | Chromium instalado (persistente, git-ignored) |
-| `.vscode/mcp.json` | Configuração do servidor Playwright MCP |
+| `.mcp.json` | Configuração portátil dos servidores Playwright MCP |
 
 ## Headless vs Headed — Quando usar cada modo
 
@@ -96,10 +96,16 @@ Dev Container (@playwright/mcp --cdp-endpoint)
 
 ### Ativar no VS Code
 
-Após iniciar o Brave:
-1. `Ctrl+Shift+P` → **MCP: Restart Server** → selecionar `playwright-headed`
-2. No Chat, habilitar as tools do servidor `playwright-headed`
-3. Navegar normalmente — o agente controlará o Brave visualmente
+Para carregar a configuração portátil:
+1. Ativar `chat.mcp.workspaceRootConfig.enabled` nas configurações do VS Code.
+2. Executar **Developer: Reload Window** depois de alterar `.mcp.json`.
+3. No Chat, habilitar as tools do servidor desejado.
+
+Para modo visual, antes de reiniciar o servidor `playwright-headed`:
+1. Iniciar o Brave com o perfil de bootstrap, conforme os passos acima.
+2. `Ctrl+Shift+P` → **MCP: Restart Server** → selecionar `playwright-headed`.
+3. Habilitar as tools de `playwright-headed` no Chat.
+4. Navegar normalmente — o agente controlará o Brave visualmente.
 
 ### Configuração no mcp.json
 
@@ -298,9 +304,13 @@ Se o arquivo `foursquare.storage-state.json` não existir ou o token estiver exp
 **Causa:** o storage state não contém um `oauth_token` local válido.
 **Solução:** executar `./scripts/mcp-foursquare-auth-bootstrap.sh`, confirmar que o arquivo foi atualizado e rodar novamente `npx playwright test`. Com o ambiente correto, a suíte `tests/e2e` deve passar os 20 testes.
 
-### `npx playwright@latest` mostra aviso de Node e não instala dependências
-**Causa:** versões recentes do Playwright exigem Node >=20 e podem sair com código 0 sem executar o comando em Node 18.
-**Solução:** o dev container usa Node 20. Depois de um rebuild, `scripts/devcontainer-setup.sh` executa `npm install`, `npx playwright install chromium` e `npx playwright install-deps chromium` usando a versão local pinada. Não usar `npx -y playwright@latest` nos scripts de preparação.
+### MCP headless reporta `Chromium distribution 'chrome' is not found`
+**Causa:** o servidor foi iniciado com o canal `chrome` (diretamente ou por `PLAYWRIGHT_MCP_BROWSER=chrome`) em vez do Chromium gerenciado pelo Playwright.
+**Solução:** manter `--browser chromium` no `.mcp.json` e executar `./scripts/mcp-playwright-prepare.sh`. A preparação e a configuração usam a mesma versão fixa do pacote MCP para evitar incompatibilidade de revisão.
+
+### Browser Chromium ausente ou incompatível no headless
+**Causa:** `npx playwright install chromium` pode instalar uma revisão diferente da dependência Playwright embutida no pacote do MCP.
+**Solução:** executar `./scripts/mcp-playwright-prepare.sh`, que usa o comando `install-browser` da versão fixada de `@playwright/mcp`.
 
 ### `Cannot find module 'playwright'`
 **Causa:** `npx -p playwright node` não disponibiliza o módulo para `require()`.
@@ -312,20 +322,20 @@ Se o arquivo `foursquare.storage-state.json` não existir ou o token estiver exp
 
 ---
 
-## Configuração mcp.json (estado atual)
+## Configuração `.mcp.json` (estado atual)
 
 ```json
 {
-  "servers": {
+  "mcpServers": {
     "playwright": {
-      "type": "stdio",
       "command": "npx",
       "args": [
-        "@playwright/mcp@latest",
+        "--yes",
+        "@playwright/mcp@0.0.84",
         "--headless",
+        "--browser", "chromium",
         "--ignore-https-errors",
         "--output-dir", "/var/www/html/debug/mcp-artifacts",
-        "--output-mode", "file",
         "--viewport-size", "1440x900"
       ],
       "env": {
@@ -334,7 +344,6 @@ Se o arquivo `foursquare.storage-state.json` não existir ou o token estiver exp
       }
     },
     "playwright-headed": {
-      "type": "stdio",
       "command": "/bin/bash",
       "args": ["/var/www/html/scripts/mcp-headed-start.sh"],
       "env": {
@@ -344,6 +353,12 @@ Se o arquivo `foursquare.storage-state.json` não existir ou o token estiver exp
   }
 }
 ```
+
+O `--browser chromium` força o Chromium gerenciado pelo Playwright, mesmo se o ambiente
+definir `PLAYWRIGHT_MCP_BROWSER=chrome`. O pacote MCP headless está fixado em `0.0.84`; use
+`./scripts/mcp-playwright-prepare.sh` para instalar a revisão de Chromium correspondente.
+O VS Code precisa suportar `.mcp.json` e ter `chat.mcp.workspaceRootConfig.enabled`
+ativado para carregar este arquivo portátil. Este projeto não mantém `.vscode/mcp.json`.
 
 **Por que o wrapper `mcp-headed-start.sh`?**
 O Brave retorna `ws://localhost/devtools/...` (sem porta) no CDP. O MCP tentaria conectar na porta 80 (Apache). O wrapper busca essa URL via `curl`, substitui `localhost` pelo IP do gateway Docker com a porta `9222` e passa o valor correto ao `--cdp-endpoint`.

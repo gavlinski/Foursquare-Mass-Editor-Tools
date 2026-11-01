@@ -1,11 +1,13 @@
 {
-  "servers": {
+  "mcpServers": {
     "playwright": {
-      "type": "stdio",
       "command": "npx",
       "args": [
-        "@playwright/mcp@latest",
+        "--yes",
+        "@playwright/mcp@0.0.84",
         "--headless",
+        "--browser",
+        "chromium",
         "--ignore-https-errors",
         "--output-dir",
         "/var/www/html/debug/mcp-artifacts",
@@ -18,7 +20,6 @@
       }
     },
     "playwright-headed": {
-      "type": "stdio",
       "command": "/bin/bash",
       "args": [
         "/var/www/html/scripts/mcp-headed-start.sh"

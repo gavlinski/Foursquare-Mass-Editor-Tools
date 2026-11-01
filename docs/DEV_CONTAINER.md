@@ -217,7 +217,7 @@ Cmd+Shift+P → "Dev Containers: Stop Container"
 
 ## Playwright MCP no Dev Container
 
-O workspace já inclui configuração inicial em `.vscode/mcp.json` para usar o Playwright MCP dentro do próprio Dev Container.
+O workspace configura os servidores Playwright no arquivo portátil `.mcp.json` na raiz do repositório. O formato usa `mcpServers` e pode ser compartilhado com clientes Copilot compatíveis.
 
 ### Objetivo
 
@@ -227,10 +227,11 @@ O workspace já inclui configuração inicial em `.vscode/mcp.json` para usar o 
 
 ### Configuração aplicada
 
-O servidor está configurado para:
+O servidor headless está configurado para:
 - Rodar em modo `headless`
+- Usar Chromium (não o canal Chrome instalado no sistema)
 - Ignorar erro de certificado local (`--ignore-https-errors`)
-- Salvar logs/snapshots em `debug/mcp-artifacts/`
+- Salvar artefatos em `debug/mcp-artifacts/`
 - Usar cache persistente de browsers em `data/mcp/playwright/browsers`
 
 > ⚠️ O `--storage-state` do Playwright MCP não carrega cookies automaticamente.  
@@ -239,14 +240,18 @@ O servidor está configurado para:
 
 ### Como ativar no VS Code
 
-1. Abra a visão de Chat
-2. Confirme trust do servidor MCP quando o VS Code solicitar
-3. No Chat, use **Configure Tools** para habilitar as tools do servidor Playwright
+1. Use uma versão do VS Code/Copilot que suporte a configuração portátil `.mcp.json`.
+2. Ative a configuração experimental `chat.mcp.workspaceRootConfig.enabled` nas configurações do VS Code.
+3. Execute **Developer: Reload Window** para carregar o arquivo da raiz.
+4. Confirme o trust dos servidores quando solicitado.
+5. No Chat, use **Configure Tools** para habilitar as tools Playwright.
+
+> `.vscode/mcp.json` é o formato local/legado do VS Code e não é mantido neste projeto. Se a sua versão do VS Code ainda não suportar a configuração portátil, atualize-a; não mantenha duas configurações divergentes. Consulte a [documentação de configuração MCP do VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers#_choose-a-configuration-destination).
 
 ### Preparação recomendada
 
 ```bash
-# 1) Garante Chromium em cache persistente no workspace
+# 1) Instala/verifica a revisão de Chromium requerida pelo Playwright MCP
 ./scripts/mcp-playwright-prepare.sh
 
 # 2) (Opcional) Cria sessão autenticada para fluxos logados
@@ -278,6 +283,8 @@ Critérios de sucesso:
 ### Observações
 
 - Esta configuração roda no **remoto** (Dev Container), não no host macOS.
+- O servidor MCP está fixado em `@playwright/mcp@0.0.84`. A preparação instala a revisão de Chromium correspondente ao próprio pacote MCP; `npx playwright install chromium` pode instalar uma revisão incompatível com o servidor.
+- O argumento `--browser chromium` evita que uma configuração de ambiente como `PLAYWRIGHT_MCP_BROWSER=chrome` procure Chrome em `/opt/google/chrome/chrome`.
 - Para análises avançadas de performance (trace/memory/Lighthouse), planeje fase complementar com Chrome DevTools MCP após upgrade de Node no container para 20.19+.
 
 ---

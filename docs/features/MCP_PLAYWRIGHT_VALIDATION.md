@@ -8,12 +8,18 @@ Padronizar validações de UI/UX e debug funcional via MCP no Dev Container.
 
 1. Projeto aberto no Dev Container
 2. App disponível em `https://localhost/4sqmet/`
-3. Configuração MCP no workspace: `.vscode/mcp.json`
-4. Trust do servidor MCP aprovado no VS Code
-5. Chromium preparado em cache persistente:
+3. Configuração MCP no workspace: `.mcp.json` na raiz
+4. Configuração experimental `chat.mcp.workspaceRootConfig.enabled` ativada no VS Code
+5. Trust dos servidores MCP aprovado
+6. Chromium preparado em cache persistente:
    - `./scripts/mcp-playwright-prepare.sh`
-6. Sessão autenticada (quando precisar fluxos logados):
+7. Sessão autenticada (quando precisar fluxos logados):
    - `./scripts/mcp-foursquare-auth-bootstrap.sh`
+
+O arquivo raiz usa o formato portátil Copilot (`mcpServers`). Se o VS Code não carregar
+os servidores, verifique a versão do VS Code e ative `chat.mcp.workspaceRootConfig.enabled`;
+`.vscode/mcp.json` não é uma configuração alternativa mantida neste projeto. Consulte a
+[documentação do VS Code sobre destinos de configuração MCP](https://code.visualstudio.com/docs/agent-customization/mcp-servers#_choose-a-configuration-destination).
 
 ## Smoke Check (obrigatório)
 
@@ -127,6 +133,20 @@ A execução é aprovada quando:
 2. Fluxos críticos (sessão, edição, mapas) estão estáveis
 3. Não há regressão visual evidente
 4. Evidências foram geradas e anexadas ao PR/revisão
+
+## Recuperar o servidor headless
+
+O servidor headless usa `@playwright/mcp@0.0.84` com `--browser chromium`. Se o browser
+falhar ao iniciar ou reportar uma revisão ausente, atualize o cache com o próprio CLI
+do MCP para instalar o browser esperado por essa versão:
+
+```bash
+./scripts/mcp-playwright-prepare.sh
+```
+
+Não use `--browser chrome`: isso tenta localizar uma instalação do Chrome no sistema
+(por exemplo, `/opt/google/chrome/chrome`) em vez do Chromium gerenciado pelo Playwright.
+Depois de atualizar `.mcp.json`, reinicie o servidor MCP ou o VS Code.
 
 ## Nota sobre Chrome DevTools MCP
 

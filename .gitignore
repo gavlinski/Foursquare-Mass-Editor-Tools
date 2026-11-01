@@ -42,7 +42,6 @@ Thumbs.db
 
 # Arquivos de IDE
 .vscode/*
-!.vscode/mcp.json
 .idea/
 *.sublime-project
 *.sublime-workspace

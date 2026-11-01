@@ -76,17 +76,14 @@ chown -R root:www-data data/mcp debug/mcp-artifacts 2>/dev/null || true
 echo -e "${CYAN}📦 Instalando dependências do npm (necessário para o Playwright local)...${NC}"
 npm install --no-audit --no-fund > /tmp/npm-install.log 2>&1 || echo -e "${YELLOW}⚠️  npm install falhou, veja /tmp/npm-install.log${NC}"
 
-# NOTA: usar sempre a versão local (node_modules) via 'npx playwright', nunca 'playwright@latest'.
-# Versões recentes do Playwright exigem Node >=20 e simplesmente não fazem nada (exit 0 sem
-# instalar nada) quando rodam em versões antigas — falha silenciosa difícil de detectar.
 echo -e "${CYAN}⬇️  Verificando Chromium para Playwright MCP...${NC}"
 export PLAYWRIGHT_BROWSERS_PATH="/var/www/html/data/mcp/playwright/browsers"
-if npx playwright install chromium > /tmp/mcp-playwright-install.log 2>&1; then
-    echo -e "${GREEN}✅ Chromium compatível com a versão instalada do Playwright${NC}"
+if npx --yes @playwright/mcp@0.0.84 install-browser chromium > /tmp/mcp-playwright-install.log 2>&1; then
+    echo -e "${GREEN}✅ Chromium compatível com o Playwright MCP${NC}"
 else
     echo -e "${YELLOW}⚠️  Falha ao instalar/verificar Chromium compatível.${NC}"
     echo -e "${YELLOW}   Consulte /tmp/mcp-playwright-install.log e execute manualmente:${NC}"
-    echo -e "${YELLOW}   PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH npx playwright install chromium${NC}"
+    echo -e "${YELLOW}   PLAYWRIGHT_BROWSERS_PATH=$PLAYWRIGHT_BROWSERS_PATH npx --yes @playwright/mcp@0.0.84 install-browser chromium${NC}"
 fi
 
 # Dependências de sistema do Chromium — necessárias em todo rebuild (libs do SO, não do workspace)
