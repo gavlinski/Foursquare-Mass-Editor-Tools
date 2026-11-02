@@ -1,8 +1,10 @@
 <?php
+declare(strict_types=1);
 
 namespace ElioTools\Api;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 
 class FoursquareApi {
@@ -10,13 +12,13 @@ class FoursquareApi {
     private string $authUrl = "https://foursquare.com/oauth2/authenticate";
     private string $clientId;
     private string $clientSecret;
-    private ?string $accessToken;
-    private Client $httpClient;
+    private ?string $accessToken = null;
+    private ClientInterface $httpClient;
 
-    public function __construct(string $clientId, string $clientSecret) {
+    public function __construct(string $clientId, string $clientSecret, ?ClientInterface $httpClient = null) {
         $this->clientId = $clientId;
         $this->clientSecret = $clientSecret;
-        $this->httpClient = new Client([
+        $this->httpClient = $httpClient ?? new Client([
             'base_uri' => $this->baseUrl,
             'timeout'  => 10.0,
         ]);

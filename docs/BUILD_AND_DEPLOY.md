@@ -392,7 +392,7 @@ Etapa 1/6: Build Local
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Etapa 2/6: Testes Locais
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-1. Roda PHPUnit (se configurado)
+1. Roda `composer test` (PHPUnit; suíte obrigatória para os testes PHP existentes)
 2. Valida sintaxe PHP
 3. Aborta se falhar
 
@@ -484,7 +484,7 @@ Job 1: Lint & Validation (2-3 min)
 Job 2: Tests (2-3 min)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ✓ Setup PHP 8.5
-✓ Run PHPUnit (quando implementado)
+✓ Run `composer test:ci` (testes unitários PHP; sem limiar de cobertura)
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Job 3: Build & Minify (3-4 min)

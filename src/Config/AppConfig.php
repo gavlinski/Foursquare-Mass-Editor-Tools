@@ -9,32 +9,47 @@ class AppConfig
 {
     private array $config;
 
-    public function __construct()
+    public function __construct(?array $environment = null, ?array $legacyCredentials = null)
     {
-        // Carrega variáveis de ambiente
-        if (file_exists(__DIR__ . '/../../.env')) {
-            $dotenv = Dotenv::createImmutable(__DIR__ . '/../..');
-            $dotenv->load();
+        $injectedEnvironment = $environment !== null;
+
+        if (!$injectedEnvironment) {
+            if (file_exists(__DIR__ . '/../../.env')) {
+                $dotenv = Dotenv::createImmutable(__DIR__ . '/../..');
+                $dotenv->load();
+            }
+
+            $environment = $_ENV;
         }
 
-        // Fallback para o arquivo de credenciais legado
-        if (file_exists(__DIR__ . '/../../includes/app_credentials.php')) {
+        if (!$injectedEnvironment && $legacyCredentials === null && file_exists(__DIR__ . '/../../includes/app_credentials.php')) {
             require_once __DIR__ . '/../../includes/app_credentials.php';
+
+            $legacyCredentials = [
+                'client_key' => $client_key ?? '',
+                'client_secret' => $client_secret ?? '',
+                'redirect_uri' => $redirect_uri ?? 'https://localhost/4sqmet',
+            ];
         }
+
+        $environment ??= [];
+        $legacyCredentials ??= [];
 
         $this->config = [
-            'client_key' => $_ENV['FOURSQUARE_CLIENT_KEY'] ?? $client_key ?? '',
-            'client_secret' => $_ENV['FOURSQUARE_CLIENT_SECRET'] ?? $client_secret ?? '',
-            'redirect_uri' => $_ENV['FOURSQUARE_REDIRECT_URI'] ?? $redirect_uri ?? 'https://localhost/4sqmet',
-            'app_env' => getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? 'production'),
-            'app_debug' => filter_var($_ENV['APP_DEBUG'] ?? false, FILTER_VALIDATE_BOOLEAN),
-            'app_url' => $_ENV['APP_URL'] ?? 'https://localhost/4sqmet',
-            'session_lifetime' => $this->getEnvInt('SESSION_LIFETIME', 1440),
-            'session_secure' => $this->getEnvBool('SESSION_SECURE', true),
-            'session_httponly' => $this->getEnvBool('SESSION_HTTPONLY', true),
-            'cookie_secure' => $this->getEnvBool('COOKIE_SECURE', true),
-            'cookie_httponly' => $this->getEnvBool('COOKIE_HTTPONLY', true),
-            'cookie_samesite' => $this->normalizeSameSite($_ENV['COOKIE_SAMESITE'] ?? 'Lax'),
+            'client_key' => $environment['FOURSQUARE_CLIENT_KEY'] ?? $legacyCredentials['client_key'] ?? '',
+            'client_secret' => $environment['FOURSQUARE_CLIENT_SECRET'] ?? $legacyCredentials['client_secret'] ?? '',
+            'redirect_uri' => $environment['FOURSQUARE_REDIRECT_URI'] ?? $legacyCredentials['redirect_uri'] ?? 'https://localhost/4sqmet',
+            'app_env' => $injectedEnvironment
+                ? ($environment['APP_ENV'] ?? 'production')
+                : (getenv('APP_ENV') ?: ($environment['APP_ENV'] ?? 'production')),
+            'app_debug' => filter_var($environment['APP_DEBUG'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'app_url' => $environment['APP_URL'] ?? 'https://localhost/4sqmet',
+            'session_lifetime' => $this->getEnvInt('SESSION_LIFETIME', 1440, $environment, !$injectedEnvironment),
+            'session_secure' => $this->getEnvBool('SESSION_SECURE', true, $environment, !$injectedEnvironment),
+            'session_httponly' => $this->getEnvBool('SESSION_HTTPONLY', true, $environment, !$injectedEnvironment),
+            'cookie_secure' => $this->getEnvBool('COOKIE_SECURE', true, $environment, !$injectedEnvironment),
+            'cookie_httponly' => $this->getEnvBool('COOKIE_HTTPONLY', true, $environment, !$injectedEnvironment),
+            'cookie_samesite' => $this->normalizeSameSite((string) ($environment['COOKIE_SAMESITE'] ?? 'Lax')),
         ];
     }
 
@@ -48,9 +63,9 @@ class AppConfig
         return $this->config;
     }
 
-    private function getEnvBool(string $key, bool $default): bool
+    private function getEnvBool(string $key, bool $default, array $environment, bool $useProcessEnvironment): bool
     {
-        $value = $_ENV[$key] ?? getenv($key);
+        $value = $this->getEnvValue($key, $environment, $useProcessEnvironment);
 
         if ($value === false || $value === null || $value === '') {
             return $default;
@@ -61,9 +76,9 @@ class AppConfig
         return $parsed ?? $default;
     }
 
-    private function getEnvInt(string $key, int $default): int
+    private function getEnvInt(string $key, int $default, array $environment, bool $useProcessEnvironment): int
     {
-        $value = $_ENV[$key] ?? getenv($key);
+        $value = $this->getEnvValue($key, $environment, $useProcessEnvironment);
 
         if ($value === false || $value === null || $value === '') {
             return $default;
@@ -72,6 +87,15 @@ class AppConfig
         $parsed = filter_var($value, FILTER_VALIDATE_INT);
 
         return $parsed === false ? $default : $parsed;
+    }
+
+    private function getEnvValue(string $key, array $environment, bool $useProcessEnvironment): mixed
+    {
+        if (isset($environment[$key])) {
+            return $environment[$key];
+        }
+
+        return $useProcessEnvironment ? getenv($key) : null;
     }
 
     private function normalizeSameSite(string $value): string

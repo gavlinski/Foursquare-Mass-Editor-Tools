@@ -54,7 +54,7 @@ description: Explica os 3 métodos de deploy do projeto — dev.sh (desenvolvime
 │   └─> export BUILD_SOURCE="deploy"
 │   └─> bash build.sh
 ├─> Etapa 2: Testes Locais
-│   └─> PHPUnit (se configurado)
+│   └─> composer test (PHPUnit)
 ├─> Etapa 3: Backup Remoto
 │   └─> SSH + tar backup no servidor
 ├─> Etapa 4: Git Pull
@@ -92,7 +92,7 @@ GitHub Actions (deploy.yml)
 │   ├─> PHP syntax check
 │   └─> Composer validation
 ├─> Job 2: Tests (2-3 min)
-│   └─> PHPUnit (quando implementado)
+│   └─> composer test:ci (PHPUnit obrigatório)
 ├─> Job 3: E2E Regression Tests (Playwright)
 │   ├─> Chromium + authenticated storage state
 │   └─> Upload report and failure artifacts

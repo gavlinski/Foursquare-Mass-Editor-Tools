@@ -37,9 +37,11 @@ composer install           # PHP dependencies
 npx playwright test        # E2E regression suite (see playwright-regression skill)
 npx playwright test tests/e2e/01-session-auth.spec.ts   # single flow
 npm run test:hooks         # Copilot hook contract and scanner tests
+composer test              # PHP unit tests in tests/unit/
+composer test:ci           # CI variant (no coverage driver required)
 ```
 
-There is no PHP unit test suite yet — validate PHP changes with `php -l <file>` and by exercising the relevant `debug/` tool.
+PHPUnit covers the PSR-4 classes in `src/`; legacy procedural PHP is not yet covered by unit tests. Run `composer test` for PHP changes and validate affected PHP files with `php -l <file>`. Exercise the relevant `debug/` tool when validating a legacy page.
 
 ## Code style
 

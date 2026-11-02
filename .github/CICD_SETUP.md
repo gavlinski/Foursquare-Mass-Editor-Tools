@@ -169,7 +169,7 @@ Executa automaticamente em:
 
 **Jobs executados:**
 1. 🔍 **Lint** - Validação de sintaxe PHP
-2. 🧪 **Test** - Testes automatizados (PHPUnit quando implementado)
+2. 🧪 **Test** - Testes unitários PHP obrigatórios (`composer test:ci`), testes hooks e auditoria de dependências
 3. 🔨 **Build** - Minificação de JavaScript com Terser
 4. 🚀 **Deploy** - Deploy automático para produção
 5. 📦 **Release** - Cria release no GitHub (apenas em tags)
@@ -241,7 +241,7 @@ git push origin v3.1.0
 │     └─ Valida sintaxe PHP                               │
 │                                                          │
 │  2. Tests                                                │
-│     └─ Executa PHPUnit (quando implementado)            │
+│     └─ composer test:ci (PHPUnit, obrigatório)           │
 │                                                          │
 │  3. Build                                                │
 │     ├─ npm install                                       │

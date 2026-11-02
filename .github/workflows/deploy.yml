@@ -67,7 +67,7 @@ jobs:
         run: echo "✅ All validation checks passed!"
 
   # ============================================================
-  # Job 2: Tests (PHPUnit quando implementado)
+  # Job 2: Testes PHP e auditoria de dependências
   # ============================================================
   test:
     name: 🧪 Tests
@@ -84,7 +84,6 @@ jobs:
         with:
           php-version: ${{ env.PHP_VERSION }}
           extensions: mbstring, xml, curl, zip
-          coverage: xdebug
       
       - name: 📦 Install dependencies
         run: composer install --no-interaction --prefer-dist
@@ -103,13 +102,8 @@ jobs:
       - name: 🛡️ Run Copilot hook tests
         run: npm run test:hooks
       
-      - name: 🧪 Run PHPUnit tests
-        run: |
-          if [ -f "phpunit.xml" ]; then
-            vendor/bin/phpunit --coverage-text
-          else
-            echo "⚠️  PHPUnit não configurado ainda - pulando testes"
-          fi
+      - name: 🧪 Run PHP unit tests
+        run: composer test:ci
       
       - name: ✅ Tests completed
         run: echo "✅ All tests passed!"

@@ -20,6 +20,7 @@ vendor/
 *.tmp
 /tmp/
 cache/
+/.phpunit.cache/
 
 # Arquivos de testes (pasta temporária com arquivos pessoais)
 test/

@@ -18,8 +18,8 @@
         "phpstan/phpstan": "^1.0"
     },
     "scripts": {
-        "test": "phpunit --testdox",
-        "test:ci": "phpunit --testdox --no-coverage",
+        "test": "phpunit --testsuite=Unit --testdox",
+        "test:ci": "phpunit --testsuite=Unit --testdox --no-coverage",
         "analyse": "phpstan analyse src tests"
     },
     "config": {
