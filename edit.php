@@ -182,7 +182,7 @@ window.appBootstrap.superuserLevel = <?php echo json_encode($superuserLevel); ?>
 </header>
 
 <article>
-	<p>Antes de salvar suas propostas de altera&ccedil;&otilde;es, certifique-se de ler nosso <a id="guia" href="javascript:showDialogGuia()">guia de estilo</a> e as <a id="regras" href="https://support.foursquare.com/hc/en-us/articles/14884050907164-House-Rules" target="_blank">regras da casa</a>.</p>
+	<p>Antes de salvar suas propostas de altera&ccedil;&otilde;es, certifique-se de ler nosso <a id="guia" href="javascript:showDialogGuia()">guia de estilo</a> e as <a id="best-practices" href="https://docs.foursquare.com/data-products/docs/placemaker-best-practices" target="_blank">melhores pr&aacute;ticas</a>.</p>
 </article>
 <article>
 	<div id="mapa"></div>
