@@ -161,6 +161,7 @@ window.appBootstrap.superuserLevel = <?php echo json_encode($superuserLevel); ?>
 <script src="js/google-maps-config.php?v=5.0.1" defer></script>
 <?php script_versioned('js/google-maps.js', ['defer' => 'defer']); ?>
 <?php script_versioned('js/fsq-autocomplete.js'); ?>
+<?php script_versioned('js/field-width-fit.js'); ?>
 <?php script_versioned('js/4sq.js', ['defer' => 'defer']); ?>
 </head>
 <body class="tundra loading">
@@ -265,11 +266,16 @@ function renderizarCampo(string $tipo, string $name, array $config, int $ajusteI
     $maxlength = $config['maxlength'] ?? 256;
     $placeholder = htmlspecialchars($config['placeholder']);
     $namePtbr = htmlspecialchars($config['name_ptbr']);
-    
-    // Usa exatamente o mesmo formato do código inline original
+
+    // A largura atual vira a base e o peso de crescimento; min/max protegem campos especiais
+    $grow = $config['grow'] ?? $width;
+    $min = $config['min'] ?? (round($width * 0.6, 2) . 'em');
+    $flex = $grow > 0 ? $grow . ' 1 ' . $width . 'em' : '0 0 ' . $width . 'em';
+    $maxStyle = isset($config['max']) ? ' max-width: ' . $config['max'] . ';' : '';
+
     return '<input type="text" dojoType="dijit.form.TextBox" name="' . htmlspecialchars($name) . '" ' .
            'maxlength="' . $maxlength . '" value="" placeHolder="' . $placeholder . '" ' .
-           'style="width: ' . $width . 'em; margin-left: 5px;" ' .
+           'style="flex: ' . $flex . '; min-width: ' . $min . ';' . $maxStyle . ' margin-left: 5px;" ' .
            'onchange="verificarAlteracao(this, ' . $indice . ')" ' .
            'data-name-ptbr="' . $namePtbr . '">' . chr(10);
 }
@@ -281,15 +287,15 @@ $configCampos = [
     'crossStreet' => ['width' => 9, 'maxlength' => 128, 'placeholder' => 'Rua transversal', 'name_ptbr' => 'Rua transversal'],
     'neighborhood' => ['width' => 9, 'maxlength' => 128, 'placeholder' => 'Bairro', 'name_ptbr' => 'Bairro'],
     'city' => ['width' => 7, 'maxlength' => 31, 'placeholder' => 'Cidade', 'name_ptbr' => 'Cidade'],
-    'state' => ['width' => 2.5, 'maxlength' => 30, 'placeholder' => 'UF', 'name_ptbr' => 'UF'],
-    'zip' => ['width' => 6, 'maxlength' => 13, 'placeholder' => 'Código postal', 'name_ptbr' => 'Código postal'],
-    'parentId' => ['width' => 14, 'maxlength' => 200, 'placeholder' => 'Dentro (nome, ID ou link)', 'name_ptbr' => 'Dentro'],
-    'phone' => ['width' => 7, 'maxlength' => 21, 'placeholder' => 'Telefone', 'name_ptbr' => 'Telefone'],
+    'state' => ['width' => 2.5, 'grow' => 0, 'maxlength' => 30, 'placeholder' => 'UF', 'name_ptbr' => 'UF'],
+    'zip' => ['width' => 6, 'grow' => 2, 'max' => '12em', 'maxlength' => 13, 'placeholder' => 'Código postal', 'name_ptbr' => 'Código postal'],
+    'parentId' => ['width' => 14, 'min' => 'var(--fit-min-parentId, 17em)', 'maxlength' => 200, 'placeholder' => 'Dentro (nome, ID ou link)', 'name_ptbr' => 'Dentro'],
+    'phone' => ['width' => 7, 'grow' => 3, 'max' => '14em', 'maxlength' => 21, 'placeholder' => 'Telefone', 'name_ptbr' => 'Telefone'],
     'url' => ['width' => 8, 'maxlength' => 256, 'placeholder' => 'Website', 'name_ptbr' => 'Website'],
-    'twitter' => ['width' => 7, 'maxlength' => 51, 'placeholder' => 'Twitter', 'name_ptbr' => 'Twitter'],
-    'facebook' => ['width' => 7, 'maxlength' => 51, 'placeholder' => 'Facebook', 'name_ptbr' => 'Facebook'],
-    'instagram' => ['width' => 7, 'maxlength' => 51, 'placeholder' => 'Instagram', 'name_ptbr' => 'Instagram'],
-    'venuell' => ['width' => 7, 'maxlength' => 402, 'placeholder' => 'Lat/Long', 'name_ptbr' => 'Lat/Long'],
+    'twitter' => ['width' => 7, 'max' => '18em', 'maxlength' => 51, 'placeholder' => 'Twitter', 'name_ptbr' => 'Twitter'],
+    'facebook' => ['width' => 7, 'max' => '18em', 'maxlength' => 51, 'placeholder' => 'Facebook', 'name_ptbr' => 'Facebook'],
+    'instagram' => ['width' => 7, 'max' => '18em', 'maxlength' => 51, 'placeholder' => 'Instagram', 'name_ptbr' => 'Instagram'],
+    'venuell' => ['width' => 7, 'min' => 'var(--fit-min-venuell, 12em)', 'max' => '16em', 'maxlength' => 402, 'placeholder' => 'Lat/Long', 'name_ptbr' => 'Lat/Long'],
     'description' => ['width' => 7, 'maxlength' => 300, 'placeholder' => 'Descrição', 'name_ptbr' => 'Descrição'],
     'menu' => ['width' => 7, 'maxlength' => 256, 'placeholder' => 'Menu', 'name_ptbr' => 'Menu']
 ];

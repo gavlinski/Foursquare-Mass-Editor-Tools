@@ -368,8 +368,8 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	/* Layout flexbox para alinhamento moderno */
 	display: flex;
 	align-items: center;
-	margin: 0 8px 8px 0;
-	padding: 0 4px 0 10px;
+	margin: 0 0 8px 0; /* Margem direita zerada: o respiro vem do padding do container, igual ao lado esquerdo */
+	padding: 0 10px 0 10px;
 	background: white;
 	border: 1px solid #dee2e6;
 	border-left: 4px solid #dee2e6; /* Mesma cor da borda para harmonia visual */
@@ -377,8 +377,9 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	min-height: 40px;
 	transition: all 0.2s ease;
 	white-space: nowrap;
-	min-width: max-content; /* Permite que a row tenha o tamanho necessário */
-	width: auto; /* Largura automática baseada no conteúdo */
+	/* --row-min-width (soma dos mínimos dos campos) é calculada em js/field-width-fit.js */
+	min-width: var(--row-min-width, 0);
+	width: auto;
 }
 
 #listContainer .row:hover {
@@ -414,7 +415,7 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	flex: 1;
 	align-items: center;
 	gap: 5px;
-	min-width: 0; /* Permite flexibilidade */
+	min-width: 0; /* Permite que os campos encolham até seus min-width */
 }
 #listContainer .selectbox {
 	flex: 0 0 auto;
@@ -438,6 +439,55 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	margin-left: 5px;
 	margin-right: 5px;
 } */
+/* Coluna do ícone de status (salvo/sinalizado/erro): tem largura 0 até a primeira edição e então expande
+   com transição (classe aplicada por js/field-width-fit.js), evitando salto e mantendo as linhas alinhadas */
+#listContainer {
+	--result-slot-width: 28px;
+	--row-pad-right-idle: 10px;
+	--row-pad-right-active: 4px;
+}
+
+#listContainer .row {
+	padding-right: var(--row-pad-right-idle);
+	transition: all 0.2s ease, padding-right 0.3s ease;
+}
+
+#listContainer span[id^="result"] {
+	box-sizing: border-box;
+	display: flex;
+	flex: 0 0 0;
+	width: 0;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	margin-left: -5px; /* Anula o gap do form enquanto a coluna está recolhida */
+	opacity: 0;
+	transition: flex-basis 0.3s ease, width 0.3s ease, margin-left 0.3s ease, opacity 0.3s ease;
+}
+
+#listContainer.has-result-column span[id^="result"] {
+	flex-basis: var(--result-slot-width);
+	width: var(--result-slot-width);
+	margin-left: 0;
+	opacity: 1;
+}
+
+#listContainer.has-result-column .row {
+	padding-right: var(--row-pad-right-active);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#listContainer .row,
+	#listContainer span[id^="result"] {
+		transition: none;
+	}
+}
+
+#listContainer span[id^="result"] img {
+	margin-left: 0;
+	flex: 0 0 auto;
+}
+
 #listContainer img {
 	height: 16px;
 	margin-left: 5px;

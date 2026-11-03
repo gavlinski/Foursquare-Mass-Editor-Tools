@@ -74,6 +74,7 @@ declare -a FILES=(
     "4sq"
     "4sq_csv"
     "fsq-autocomplete"
+    "field-width-fit"
     "main"
     "session-manager"
     "google-maps"
