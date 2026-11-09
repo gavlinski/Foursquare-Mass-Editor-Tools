@@ -310,7 +310,7 @@ foreach ($file as $f) {
         echo '<form name="form' . $i . '" accept-charset="utf-8" encType="multipart/form-data" method="post">' . "\n";
 
         $venue = $venuesIds[$i - 1];
-        echo '<div class="selectbox"><input name="selecao" data-dojo-type="dijit/form/CheckBox" value="' . ($i - 1) . '" onChange="atualizarItensMenuMais(this.value)"></div>' . "\n";
+        echo '<div class="selectbox"><input id="selecao' . ($i - 1) . '" name="selecao" data-dojo-type="dijit/form/CheckBox" value="' . ($i - 1) . '" onChange="atualizarItensMenuMais(this.value)"></div>' . "\n";
 
         $venueLink = 'https://app.foursquare.com/v/' . rawurlencode((string) $venue);
         if ($client_key !== '') {
@@ -535,6 +535,26 @@ id="saveProgress">
 		<button data-dojo-type="dijit.form.Button" type="submit" id="editFieldOkButton" data-dojo-props="onClick:function(){ editField(dijit.byId('selectEditField').value, dijit.byId('inputEditField').value); }">OK</button>
 		<button data-dojo-type="dijit.form.Button" type="button" id="editFieldApplyButton" data-dojo-props="onClick:function(){ editField(dijit.byId('selectEditField').value, dijit.byId('inputEditField').value); }">Aplicar</button>
 		<button data-dojo-type="dijit.form.Button" type="button" data-dojo-props="onClick:function(){ dijit.byId('dlg_editField').onCancel(); }">Cancelar</button>
+	</div>
+</div>
+<!-- Janela de Selecao por Intervalo -->
+<div id="dlg_selectRange" data-dojo-type="dijit.Dialog" data-dojo-props="title:'Selecionar intervalo de locais'" style="display:none; width: 275px; max-width: calc(100vw - 24px);">
+	<div class="dijitDialogPaneContentArea">
+		<!-- <p style="margin-top: 0;">Informe o início e o fim do intervalo.</p> -->
+		<div style="display: flex; align-items: center; gap: 10px;/* margin: 8px 0; */">
+			<label for="selectRangeStart" style="min-width: 40px;">Inicial:</label>
+			<input id="selectRangeStart" name="selectRangeStart" data-dojo-type="dijit/form/NumberSpinner" data-dojo-props="constraints:{min:1,max:<?php echo $venueCount; ?>,places:0},smallDelta:1,value:1" style="width: 5.5em; height: 21px;">
+		</div>
+		<div style="display: flex; align-items: center; gap: 10px; margin: 8px 0;">
+			<label for="selectRangeEnd" style="min-width: 40px;">Final:</label>
+			<input id="selectRangeEnd" name="selectRangeEnd" data-dojo-type="dijit/form/NumberSpinner" data-dojo-props="constraints:{min:1,max:<?php echo $venueCount; ?>,places:0},smallDelta:1,value:<?php echo $venueCount; ?>" style="width: 5.5em; height: 21px;">
+		</div>
+		<div id="selectRangeStatus" class="select-range-status" role="status" aria-live="polite"></div>
+	</div>
+	<div class="dijitDialogPaneActionBar">
+		<button data-dojo-type="dijit.form.Button" type="button" data-dojo-props="onClick:function(){ aplicarSelecaoIntervalo(true); }">Marcar</button>
+		<button data-dojo-type="dijit.form.Button" type="button" data-dojo-props="onClick:function(){ aplicarSelecaoIntervalo(false); }">Desmarcar</button>
+		<button data-dojo-type="dijit.form.Button" type="button" data-dojo-props="onClick:function(){ dijit.byId('dlg_selectRange').hide(); }">Cancelar</button>
 	</div>
 </div>
 

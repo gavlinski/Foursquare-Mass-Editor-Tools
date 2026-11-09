@@ -223,7 +223,7 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 .dijitSelect .dijitButtonText {
 	text-align: left;
 }
-.tundra .dijitSelect .dijitButtonContents, .tundra .dijitTextBox .dijitButtonNode {
+.tundra .dijitSelect .dijitButtonContents, .tundra .dijitTextBox:not(.dijitSpinner) .dijitButtonNode {
 	height: 21px;
 	overflow: hidden;
 	padding-left: 2px;
@@ -231,6 +231,12 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 /*.tundra .dijitComboBox .dijitHasDropDownOpen .dijitArrowButtonInner {*/
 .tundra .dijitArrowButtonInner {
 	margin: 2px 4px;
+}
+.tundra .dijitSpinner .dijitArrowButtonInner {
+	margin: 0 4px;
+}
+.tundra .dijitSpinner .dijitSpinnerButtonContainer {
+	height: 100%;
 }
 .tundra .dijitInputContainer input {
 	margin: 0.2em 0.1em;
@@ -671,18 +677,17 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	gap: 8px;
 }
 .category-search-status,
-.chain-search-status {
-	min-height: 18px;
+.chain-search-status,
+.bulk-edit-status,
+.select-range-status {
+	/* min-height: 18px; */
 	margin-top: 6px;
 	color: #64748b;
 	font-size: 12px;
 }
-.bulk-edit-status {
-	min-height: 18px;
-	margin-top: 6px;
-	color: #64748b;
-	font-size: 12px;
-}
+/* .select-range-status {
+	min-height: 0;
+} */
 .bulk-edit-status.is-success {
 	color: #166534;
 }
@@ -784,7 +789,7 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 .category-editor-edit-all,
 .chain-editor-edit-all {
 	width: auto;
-	margin: 6px 0 8px;
+	margin: 8px 0 8px;
 }
 .category-editor-actions,
 .chain-editor-actions {

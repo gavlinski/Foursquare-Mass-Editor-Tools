@@ -4,6 +4,7 @@ dojo.require("dijit.form.Button");
 dojo.require("dijit.form.CheckBox");
 dojo.require("dijit.form.TextBox");
 dojo.require("dijit.form.ToggleButton");
+dojo.require("dijit.form.NumberSpinner");
 dojo.require("dijit.Tooltip");
 dojo.require("dijit.form.FilteringSelect");
 dojo.require("dojo.data.ItemFileReadStore");
@@ -1872,6 +1873,54 @@ function createTooltip(target_id, content) {
 	document.body.appendChild(tooltip.domNode);
 }
 
+var indiceAncoraSelecao = null;
+
+function inicializarSelecaoEmIntervalo() {
+	var checkboxes = dojo.query("input[name=selecao]");
+
+	checkboxes.forEach(function(checkbox) {
+		var checkboxWidget = dijit.byId(checkbox.id);
+		if (!checkboxWidget) return;
+
+		var indiceCheckbox = parseInt(checkbox.value, 10);
+		dojo.connect(checkboxWidget.domNode, "onclick", function(event) {
+			if (!event.shiftKey || indiceAncoraSelecao === null) {
+				indiceAncoraSelecao = indiceCheckbox;
+				return;
+			}
+
+			window.setTimeout(function() {
+				var widgetClicado = dijit.byId(checkbox.id);
+				if (!widgetClicado) return;
+
+				var estadoDesejado = widgetClicado.get("checked");
+				var inicio = Math.min(indiceAncoraSelecao, indiceCheckbox);
+				var fim = Math.max(indiceAncoraSelecao, indiceCheckbox);
+
+				checkboxes.forEach(function(checkboxIntervalo) {
+					var indiceIntervalo = parseInt(checkboxIntervalo.value, 10);
+					if (indiceIntervalo < inicio || indiceIntervalo > fim) return;
+
+					var widgetIntervalo = dijit.byId(checkboxIntervalo.id);
+					if (widgetIntervalo && !widgetIntervalo.get("disabled")) {
+						widgetIntervalo.set("checked", estadoDesejado);
+					}
+				});
+
+				atualizarItensMenuMais();
+			}, 0);
+		});
+
+		if (checkboxes.length >= 3) {
+			var tooltipTargetId = checkboxWidget.domNode.id || checkbox.id;
+			createTooltip(
+				tooltipTargetId,
+				"<span style=\"font-size: 12px\">Utilize a tecla <b>Shift</b> para selecionar<br>um intervalo de locais.</span>"
+			);
+		}
+	});
+}
+
 function destroyTooltip(target_id) {
 	var obj = dojo.byId('tt_' + target_id);
 	if (!obj) return;
@@ -3284,6 +3333,42 @@ function selecionarTodas(valor) {
 	);
 }
 
+function abrirDialogoSelecaoIntervalo() {
+	var status = dojo.byId("selectRangeStatus");
+	if (status) status.textContent = "";
+	dijit.byId("dlg_selectRange").show();
+}
+
+function aplicarSelecaoIntervalo(estadoDesejado) {
+	var checkboxes = dojo.query("input[name=selecao]");
+	var inicio = dijit.byId("selectRangeStart").get("value");
+	var fim = dijit.byId("selectRangeEnd").get("value");
+	var status = dojo.byId("selectRangeStatus");
+
+	if (!Number.isInteger(inicio) || !Number.isInteger(fim) ||
+		inicio < 1 || fim < inicio || fim > checkboxes.length) {
+		if (status) {
+			status.textContent = "Informe um intervalo inteiro entre 1 e " + checkboxes.length + ", com o inicial antes do final.";
+		}
+		return;
+	}
+
+	var primeiroIndice = inicio - 1;
+	var ultimoIndice = fim - 1;
+	checkboxes.forEach(function(checkbox) {
+		var indice = parseInt(checkbox.value, 10);
+		if (indice < primeiroIndice || indice > ultimoIndice) return;
+
+		var widget = dijit.byId(checkbox.id);
+		if (widget && !widget.get("disabled")) {
+			widget.set("checked", estadoDesejado);
+		}
+	});
+
+	atualizarItensMenuMais();
+	dijit.byId("dlg_selectRange").hide();
+}
+
 function carregarListaCategorias() {
 	var token = getOauthToken();
 
@@ -3391,6 +3476,8 @@ function removerNaoSelecionadas(arq, startIndex) {
 
 var dlgGuia;
 dojo.addOnLoad(function inicializar() {
+	inicializarSelecaoEmIntervalo();
+
 	estadoEdicaoParaRestaurar = obterEstadoEdicaoDaNavegacao();
 	if (estadoEdicaoParaRestaurar) {
 		modo = estadoEdicaoParaRestaurar.modo;
@@ -3533,6 +3620,18 @@ dojo.addOnLoad(function inicializar() {
 		}
 	});
 	subMenu1.addChild(subMenu1Item2);
+
+	subMenu1.addChild(new dijit.MenuSeparator);
+
+	var subMenu1Item3 = new dijit.MenuItem({
+		label: "Intervalo",
+		id: "menuItemSelecionarIntervalo",
+		disabled: dojo.query("input[name=selecao]").length < 3,
+		onClick: function() {
+			abrirDialogoSelecaoIntervalo();
+		}
+	});
+	subMenu1.addChild(subMenu1Item3);
 
 	var menuItem1 = new dijit.PopupMenuItem({
 		label: "Selecionar",

@@ -9,6 +9,17 @@ type FlagRequest = {
   index: number;
 };
 
+type HarnessWidget = {
+  value?: string;
+  update?: () => void;
+  show?: () => void;
+  hide?: () => void;
+  setChecked?: (checked: boolean) => void;
+  get?: (name: string) => boolean | number | undefined;
+  set: (name?: string, value?: unknown) => void;
+  setAttribute: (name?: string, value?: unknown) => void;
+};
+
 type FlagHarnessWindow = Window & {
   appBootstrap: { oauthToken: string };
   dojo: {
@@ -20,15 +31,7 @@ type FlagHarnessWindow = Window & {
     cookie: () => undefined;
   };
   dijit: {
-    byId: (id: string) => {
-      value?: string;
-      update?: () => void;
-      show?: () => void;
-      setChecked?: (checked: boolean) => void;
-      get?: (name: string) => boolean;
-      set: () => void;
-      setAttribute: () => void;
-    };
+    byId: (id: string) => HarnessWidget;
   };
   totalSelecionadas: number;
   debugInfo: (...values: unknown[]) => void;
@@ -39,6 +42,8 @@ type FlagHarnessWindow = Window & {
   desabilitarLinha: (index: number) => void;
   __flagRequests: FlagRequest[];
   __flagCallbacks: number;
+  __rangeValues: { start: number; end: number };
+  aplicarSelecaoIntervalo: (checked: boolean) => void;
 };
 
 async function prepararHarness(page: import('@playwright/test').Page, checkins: number[]) {
@@ -56,15 +61,10 @@ async function prepararHarness(page: import('@playwright/test').Page, checkins: 
   await page.setContent(rows);
   await page.evaluate(() => {
     const editor = window as unknown as FlagHarnessWindow;
-    const controls: Record<string, {
-      value?: string;
-      update?: () => void;
-      show?: () => void;
-      set: () => void;
-      setAttribute: () => void;
-    }> = {};
+    const controls: Record<string, HarnessWidget> = {};
 
     editor.appBootstrap = { oauthToken: 'mock-token' };
+    editor.__rangeValues = { start: 1, end: 1 };
     editor.dojo = {
       require: () => undefined,
       ready: () => undefined,
@@ -78,8 +78,17 @@ async function prepararHarness(page: import('@playwright/test').Page, checkins: 
         const input = document.getElementById(id) as HTMLInputElement | null;
         if (input && input.type === 'checkbox') {
           return {
-            get: () => input.checked,
+            get: name => name === 'checked' ? input.checked : name === 'disabled' ? input.disabled : undefined,
             setChecked: checked => { input.checked = checked; },
+            set: (name, value) => {
+              if (name === 'checked') input.checked = Boolean(value);
+            },
+            setAttribute: () => undefined
+          };
+        }
+        if (id === 'selectRangeStart' || id === 'selectRangeEnd') {
+          return {
+            get: () => id === 'selectRangeStart' ? editor.__rangeValues.start : editor.__rangeValues.end,
             set: () => undefined,
             setAttribute: () => undefined
           };
@@ -88,6 +97,7 @@ async function prepararHarness(page: import('@playwright/test').Page, checkins: 
           controls[id] = {
             update: () => undefined,
             show: () => undefined,
+            hide: () => undefined,
             set: () => undefined,
             setAttribute: () => undefined
           };
@@ -123,6 +133,41 @@ async function prepararHarness(page: import('@playwright/test').Page, checkins: 
 }
 
 test.describe('Seleção após sinalização mockada', () => {
+  test('marca um intervalo inclusivo e preserva as seleções externas', async ({ page }) => {
+    await prepararHarness(page, [30, 20, 10, 5, 1]);
+
+    const checked = await page.evaluate(() => {
+      const editor = window as unknown as FlagHarnessWindow;
+      const checkboxes = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="selecao"]'));
+      checkboxes.forEach((checkbox, index) => {
+        checkbox.checked = [false, false, true, false, false][index];
+      });
+      editor.__rangeValues = { start: 2, end: 4 };
+      editor.aplicarSelecaoIntervalo(true);
+      return checkboxes.map(checkbox => checkbox.checked);
+    });
+
+    expect(checked).toEqual([false, true, true, true, false]);
+  });
+
+  test('desmarca um intervalo inclusivo, preserva o exterior e ignora checkboxes desabilitados', async ({ page }) => {
+    await prepararHarness(page, [30, 20, 10, 5, 1]);
+
+    const checked = await page.evaluate(() => {
+      const editor = window as unknown as FlagHarnessWindow;
+      const checkboxes = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="selecao"]'));
+      checkboxes.forEach((checkbox, index) => {
+        checkbox.checked = [true, true, true, true, true][index];
+      });
+      checkboxes[2].disabled = true;
+      editor.__rangeValues = { start: 2, end: 4 };
+      editor.aplicarSelecaoIntervalo(false);
+      return checkboxes.map(checkbox => checkbox.checked);
+    });
+
+    expect(checked).toEqual([true, false, true, false, true]);
+  });
+
   test('mantém a seleção em sinalizações comuns que não desabilitam as linhas', async ({ page }) => {
     await prepararHarness(page, [30, 20, 10]);
 

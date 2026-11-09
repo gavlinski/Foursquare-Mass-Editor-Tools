@@ -200,6 +200,71 @@ test.describe('Edição em Massa', () => {
     expect(dojoCount).toBeGreaterThan(0);
     await expect.poll(() => page.evaluate(() => (window as EditorWindow).appBootstrap?.editChains)).toBe(true);
     await expect(page.locator('#chainIcone0')).toBeVisible();
+    await expect(page.locator('#selectRangeStart')).toHaveAttribute('role', 'spinbutton');
+    await expect(page.locator('#selectRangeStart')).toHaveAttribute('aria-valuemin', '1');
+    await expect(page.locator('#selectRangeEnd')).toHaveAttribute('role', 'spinbutton');
+    await expect(page.locator('#selectRangeEnd')).toHaveAttribute('aria-valuemin', '1');
+    await expect(page.locator('#selectRangeEnd')).toHaveAttribute('aria-valuemax', '1');
+    await expect(page.locator('#selectRangeEnd')).toHaveAttribute('aria-valuenow', '1');
+    await expect(page.locator('label[for="selectRangeStart"]')).toHaveText('Inicial:');
+    await expect(page.locator('label[for="selectRangeEnd"]')).toHaveText('Final:');
+    await expect.poll(() => page.evaluate(() =>
+      Boolean((window as EditorWindow).dijit?.byId('menuItemSelecionarIntervalo'))
+    )).toBe(true);
+
+    await page.getByRole('button', { name: 'Mais' }).click();
+    await page.locator('#menuSelecionar').hover();
+    await expect(page.locator('#menuItemSelecionarIntervalo')).toBeVisible();
+    const intervalDisabled = await page.evaluate(() =>
+      Boolean((window as EditorWindow).dijit?.byId('menuItemSelecionarIntervalo')?.get('disabled'))
+    );
+    expect(intervalDisabled).toBe(true);
+    await page.getByRole('button', { name: 'Mais' }).click();
+
+    await page.evaluate(() => {
+      (window as Window & { abrirDialogoSelecaoIntervalo: () => void }).abrirDialogoSelecaoIntervalo();
+    });
+    await expect(page.locator('#dlg_selectRange')).toBeVisible();
+    const spinnerLayout = await page.evaluate(() => {
+      const widget = document.querySelector('#widget_selectRangeStart');
+      const dimensions = (selector: string) => {
+        const element = widget?.querySelector(selector);
+        return element ? element.getBoundingClientRect().height : 0;
+      };
+      const upArrowIcon = widget?.querySelector('.dijitUpArrowButton .dijitArrowButtonInner');
+      const downArrowIcon = widget?.querySelector('.dijitDownArrowButton .dijitArrowButtonInner');
+      return {
+        containerHeight: dimensions('.dijitSpinnerButtonContainer'),
+        inputHeight: dimensions('.dijitInputContainer'),
+        upArrowHeight: dimensions('.dijitUpArrowButton'),
+        downArrowHeight: dimensions('.dijitDownArrowButton'),
+        upArrowBackground: upArrowIcon ? getComputedStyle(upArrowIcon).backgroundImage : 'none',
+        downArrowBackground: downArrowIcon ? getComputedStyle(downArrowIcon).backgroundImage : 'none'
+      };
+    });
+    expect(Math.abs(spinnerLayout.containerHeight - spinnerLayout.inputHeight)).toBeLessThan(1);
+    expect(spinnerLayout.upArrowHeight).toBeLessThan(spinnerLayout.containerHeight);
+    expect(spinnerLayout.downArrowHeight).toBeLessThan(spinnerLayout.containerHeight);
+    expect(spinnerLayout.upArrowBackground).not.toBe('none');
+    expect(spinnerLayout.downArrowBackground).not.toBe('none');
+
+    await page.getByRole('button', { name: 'Marcar', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => {
+      const editor = window as EditorWindow;
+      const checkbox = document.querySelector<HTMLInputElement>('input[name="selecao"]');
+      return checkbox ? Boolean(editor.dijit?.byId(checkbox.id)?.get('checked')) : false;
+    })).toBe(true);
+
+    await page.evaluate(() => {
+      (window as Window & { abrirDialogoSelecaoIntervalo: () => void }).abrirDialogoSelecaoIntervalo();
+    });
+    await expect(page.locator('#dlg_selectRange')).toBeVisible();
+    await page.getByRole('button', { name: 'Desmarcar', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => {
+      const editor = window as EditorWindow;
+      const checkbox = document.querySelector<HTMLInputElement>('input[name="selecao"]');
+      return checkbox ? Boolean(editor.dijit?.byId(checkbox.id)?.get('checked')) : false;
+    })).toBe(false);
 
     await page.evaluate(() => {
       const editorWindow = window as EditorWindow;
