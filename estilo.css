@@ -381,7 +381,7 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	border-left: 4px solid #dee2e6; /* Mesma cor da borda para harmonia visual */
 	border-radius: 4px;
 	min-height: 40px;
-	transition: all 0.2s ease;
+	transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 	white-space: nowrap;
 	/* --row-min-width (soma dos mínimos dos campos) é calculada em js/field-width-fit.js */
 	min-width: var(--row-min-width, 0);
@@ -455,7 +455,7 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 
 #listContainer .row {
 	padding-right: var(--row-pad-right-idle);
-	transition: all 0.2s ease, padding-right 0.3s ease;
+	transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease, padding-right 0.3s ease;
 }
 
 #listContainer span[id^="result"] {

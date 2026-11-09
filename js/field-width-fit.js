@@ -63,6 +63,8 @@
 		const slotWidth = parseFloat(containerStyle.getPropertyValue('--result-slot-width')) || 0;
 		const padRight = parseFloat(containerStyle.getPropertyValue(
 			resultActive ? '--row-pad-right-active' : '--row-pad-right-idle')) || 0;
+		const formStyle = window.getComputedStyle(form);
+		const gap = parseFloat(formStyle.columnGap) || 0;
 
 		let total = 0;
 		let visibleItems = 0;
@@ -72,17 +74,20 @@
 			visibleItems++;
 			if (item.id && item.id.indexOf('result') === 0) {
 				// Recolhida: largura 0 e margem -5px anulam o gap do form
-				total += resultActive ? slotWidth : -(parseFloat(window.getComputedStyle(form).columnGap) || 0);
+				total += resultActive ? slotWidth : -gap;
 				return;
 			}
 			const flexible = parseFloat(style.flexShrink) > 0 && parseFloat(style.minWidth) > 0;
-			const base = flexible ? parseFloat(style.minWidth) : item.getBoundingClientRect().width;
+			let base = flexible ? parseFloat(style.minWidth) : item.getBoundingClientRect().width;
+			if (flexible && style.boxSizing === 'content-box') {
+				base += (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0) +
+					(parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0);
+			}
 			total += base + (parseFloat(style.marginLeft) || 0) + (parseFloat(style.marginRight) || 0);
 		});
 		if (!visibleItems) return;
 
-		const formStyle = window.getComputedStyle(form);
-		total += (visibleItems - 1) * (parseFloat(formStyle.columnGap) || 0);
+		total += (visibleItems - 1) * gap;
 		const rowStyle = window.getComputedStyle(row);
 		const boxExtra = rowStyle.boxSizing !== 'border-box' ? 0 :
 			(parseFloat(rowStyle.paddingLeft) || 0) + padRight +
@@ -105,14 +110,23 @@
 		const container = document.getElementById('listContainer');
 		if (!container || typeof MutationObserver === 'undefined') return;
 		let scheduled = false;
-		new MutationObserver(function () {
+		let iconsChanged = false;
+		new MutationObserver(function (mutations) {
+			iconsChanged = iconsChanged || mutations.some(function (mutation) {
+				const target = mutation.target;
+				return target instanceof Element && target.closest('section.row:first-child span[id^="icone"], section.row:first-child span[id^="chainIcone"]');
+			});
 			if (scheduled) return;
 			scheduled = true;
 			window.requestAnimationFrame(function () {
 				scheduled = false;
 				updateResultColumn();
+				if (iconsChanged) {
+					iconsChanged = false;
+					applyRowMinWidth();
+				}
 			});
-		}).observe(container, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+		}).observe(container, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] });
 		updateResultColumn();
 	}
 
@@ -120,6 +134,11 @@
 		applyMinWidths();
 		applyRowMinWidth();
 		watchResultColumn();
+		window.addEventListener('resize', applyRowMinWidth);
+		if (typeof ResizeObserver !== 'undefined') {
+			const container = document.getElementById('listContainer');
+			if (container) new ResizeObserver(applyRowMinWidth).observe(container);
+		}
 		if (document.fonts && document.fonts.ready) {
 			document.fonts.ready.then(function () {
 				widthCache.clear();
