@@ -852,6 +852,11 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	overflow: auto;
 	z-index: 0;
 }
+body.venue-edit-page #mapa {
+	box-sizing: border-box;
+	max-width: calc(100vw - 16px);
+	resize: vertical;
+}
 .hoverInfoTip {
     background: #eee;
     color: #888;
@@ -918,6 +923,21 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	left: 0;
 	bottom: 0;
 	margin-left: -8px;
+}
+
+body.venue-edit-page #fixedtray {
+	box-sizing: border-box;
+	max-width: 100vw;
+	overflow-x: auto;
+	white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+	body.venue-edit-page #fixedtray {
+		position: fixed;
+		left: 0;
+		bottom: 8px;
+	}
 }
 
 /* Session Status Bar - Botões de Ação */
@@ -1071,27 +1091,6 @@ button#session-close-btn {
 		margin-left: 4px;
 	}
 
-	#session-status-bar > div {
-		flex-direction: column;
-		align-items: stretch;
-		gap: 8px;
-		padding: 6px 12px;
-	}
-	
-	#session-status-bar > div > div:last-child {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		justify-content: center;
-		height: auto;
-	}
-	
-	#session-user-info {
-		text-align: center;
-		margin-top: 3px;
-		font-size: 11px;
-	}
-	
 	#session-status-reopen-btn {
 		top: 5px;
 		right: 5px;
@@ -1136,26 +1135,7 @@ button#session-close-btn {
 	#listContainer {
 		width: calc(100vw - 40px);
 		max-width: calc(100vw - 40px);
-		min-width: 400px;
-		height: 400px;
-	}
-	
-	#listContainer .row {
-		padding: 6px;
-		flex-wrap: nowrap;
-	}
-	
-	#listContainer .dijitTextBox {
-		font-size: 11px;
-	}
-	
-	#listContainer .selectbox {
-		margin-right: 5px;
-	}
-	
-	#listContainer span[id^="info"] {
-		margin-left: 3px;
-		margin-right: 3px;
+		min-width: min(400px, calc(100vw - 40px));
 	}
 }
 

@@ -37,8 +37,7 @@ window.sessionStatusBarAPI = {
         const reopenBtn = document.getElementById('session-status-reopen-btn');
         if (bar) {
             bar.style.display = 'block';
-            // Ajusta o padding do body para compensar a barra fixa (altura reduzida)
-            document.body.style.paddingTop = '44px';
+            document.body.style.paddingTop = `${Math.max(44, bar.offsetHeight)}px`;
             document.body.style.transition = 'padding-top 0.3s ease';
         }
         if (reopenBtn) {
@@ -149,12 +148,11 @@ window.sessionStatusBarAPI = {
         }
     },
     
-    updateUserInfo: function(userInfo) {
-        const userInfoElement = document.getElementById('session-user-info');
+    updateUserInfo: function(userInfo, statusBar = document.getElementById('session-status-bar')) {
+        const userInfoElement = statusBar?.querySelector('#session-user-info');
         if (!userInfoElement || !userInfo) return;
         
         // Detecta a variante atual
-        const statusBar = document.getElementById('session-status-bar');
         const currentVariant = statusBar?.className.match(/variant-(v\d+)/)?.[1] || 'v8';
         
         debugLog(`👤 Atualizando info do usuário para variante ${currentVariant}`);
@@ -187,6 +185,10 @@ window.sessionStatusBarAPI = {
             }
         }
         
+        if (currentVariant === 'v4') {
+            infoHTML += '<span class="v4-user-details">';
+        }
+
         // Nome com link para perfil usando canonicalUrl
         // Define classe específica para cada variante
         const userLinkClass = `${currentVariant}-user-link`;
@@ -215,9 +217,15 @@ window.sessionStatusBarAPI = {
         if (userInfo.superuser_level && userInfo.superuser_level > 0) {
             if (currentVariant === 'v4') {
                 // V4 tem formato especial: • <ícone> <texto>
-                infoHTML += ` <span style="color: #868e96;">•</span> <img src="/img/superUserIcon@2x-4601df23d46b00829d34bbb47914e2e6.png" class="v4-superuser-icon" alt="Superuser" title="Placemaker Level ${userInfo.superuser_level}"> <span style="font-size: 12px;">Placemaker Level ${userInfo.superuser_level}</span>`;
+                const stylesheet = document.querySelector('link[href*="estilo.css"]');
+                const iconUrl = new URL('img/superUserIcon@2x-4601df23d46b00829d34bbb47914e2e6.png', stylesheet?.href || document.baseURI).href;
+                infoHTML += ` <span style="color: #868e96;">•</span> <img src="${iconUrl}" class="v4-superuser-icon" alt="Superuser" title="Placemaker Level ${userInfo.superuser_level}"> <span style="font-size: 12px;">Placemaker Level ${userInfo.superuser_level}</span>`;
             } else {
                 infoHTML += ` • 🏅 Placemaker Level ${userInfo.superuser_level}`;
+            }
+
+            if (currentVariant === 'v4') {
+                infoHTML += '</span>';
             }
         }
         
@@ -232,7 +240,7 @@ window.sessionStatusBarAPI = {
         }
         
         // Mostra botão Debug se superuser >= 8
-        const debugBtn = document.getElementById('session-debug-btn');
+        const debugBtn = statusBar.querySelector('#session-debug-btn');
         if (debugBtn && userInfo.superuser_level >= 8) {
             debugBtn.style.display = 'inline-block';
         } else if (debugBtn) {
@@ -331,8 +339,7 @@ function showSessionStatusBar() {
  * @param {string} variant - Variante (v1-v8)
  * @param {string} buttonStyle - Estilo dos botões (solid, outline, thick, inverted, gradient)
  */
-function renderVariantContent(variant, buttonStyle) {
-    const statusBar = document.getElementById('session-status-bar');
+function renderVariantContent(variant, buttonStyle, statusBar = document.getElementById('session-status-bar')) {
     if (!statusBar) {
         console.error('❌ #session-status-bar não encontrado');
         return;
@@ -487,7 +494,7 @@ function renderVariantContent(variant, buttonStyle) {
     
     // NÃO renderiza botões automaticamente - aguarda estilo carregar
     // Os botões serão renderizados após SessionManager carregar os dados
-    const controlsDiv = document.getElementById('session-controls');
+    const controlsDiv = statusBar.querySelector('#session-controls');
     if (controlsDiv) {
         // Adiciona apenas o botão X inicialmente
         const closeBtn = document.createElement('button');
@@ -536,9 +543,11 @@ function renderButtons(container, variant, buttonStyle) {
         button.id = btn.id;
         button.className = btn.className;
         button.setAttribute('onclick', btn.onclick);
+        button.setAttribute('aria-label', btn.label);
+        button.setAttribute('title', btn.label);
         if (btn.hidden) button.style.display = 'none';
         
-        button.innerHTML = `${getSVG(btn.icon)}${btn.label}`;
+        button.innerHTML = `${getSVG(btn.icon)}<span class="session-button-label">${btn.label}</span>`;
         container.appendChild(button);
     });
     
@@ -570,6 +579,13 @@ document.addEventListener('DOMContentLoaded', function() {
     // ETAPA 2: Aplicar classes ao container principal
     const statusBar = document.getElementById('session-status-bar');
     if (statusBar) {
+        if (typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(() => {
+                if (statusBar.style.display !== 'none') {
+                    document.body.style.paddingTop = `${Math.max(44, statusBar.offsetHeight)}px`;
+                }
+            }).observe(statusBar);
+        }
         // Remove classes antigas de variantes
         statusBar.className = statusBar.className.split(' ').filter(c => !c.startsWith('variant-')).join(' ');
         

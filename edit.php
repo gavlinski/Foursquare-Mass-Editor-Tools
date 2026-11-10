@@ -164,7 +164,7 @@ window.appBootstrap.superuserLevel = <?php echo json_encode($superuserLevel); ?>
 <?php script_versioned('js/field-width-fit.js'); ?>
 <?php script_versioned('js/4sq.js', ['defer' => 'defer']); ?>
 </head>
-<body class="tundra loading">
+<body class="tundra loading venue-edit-page">
 
 <!-- Loading Overlay -->
 <div id="app-loading-overlay">
@@ -413,10 +413,10 @@ foreach ($file as $f) {
 </div>
 <div id="fixedtray-slot">
 	<div id="fixedtray">
-        <button id="saveButton" dojoType="dijit.form.Button" type="submit" name="saveButton" onclick="javascript:showDialogComment(this.name)" style="float: left; padding-right: 3px;" disabled>Salvar</button>
-        <button id="reloadButton" dojoType="dijit.form.Button" type="button" onclick="recarregarDadosVenues()" name="reloadButton" style="float: left; padding-right: 3px;" disabled>Recarregar</button>
-        <button id="backButton" dojoType="dijit.form.Button" type="button" onclick="location.href='main.php'" name="backButton" style="float: left; padding-right: 3px;">Voltar</button>
-		<div id="dropdownButtonContainer" style="float: left"></div>
+        <button id="saveButton" dojoType="dijit.form.Button" type="submit" name="saveButton" onclick="javascript:showDialogComment(this.name)" style="display: inline-block; padding-right: 3px;" disabled>Salvar</button>
+        <button id="reloadButton" dojoType="dijit.form.Button" type="button" onclick="recarregarDadosVenues()" name="reloadButton" style="display: inline-block; padding-right: 3px;" disabled>Recarregar</button>
+        <button id="backButton" dojoType="dijit.form.Button" type="button" onclick="location.href='main.php'" name="backButton" style="display: inline-block; padding-right: 3px;">Voltar</button>
+		<div id="dropdownButtonContainer" style="display: inline-block"></div>
 	</div>
 </div>
 </article>
@@ -604,35 +604,35 @@ document.addEventListener('DOMContentLoaded', function() {
             const fixedTray = document.getElementById('fixedtray');
             const fixedTraySlot = document.getElementById('fixedtray-slot');
             const listContainer = document.getElementById('listContainer');
+            const mapContainer = document.getElementById('mapa');
+
+            if (listContainer && mapContainer) {
+                const syncMapWidth = function() {
+                    mapContainer.style.width = listContainer.getBoundingClientRect().width + 'px';
+                };
+                if (typeof ResizeObserver !== 'undefined') {
+                    new ResizeObserver(syncMapWidth).observe(listContainer);
+                }
+                window.addEventListener('resize', syncMapWidth);
+                syncMapWidth();
+            }
 
             if (fixedTray && fixedTraySlot && listContainer) {
                 let trayUpdateScheduled = false;
 
                 function setFixedTrayAnchored(anchored) {
-                    if (fixedTray.classList.contains('is-in-flow') === anchored) {
-                        return;
-                    }
-
-                    const previousTop = fixedTray.getBoundingClientRect().top;
                     fixedTray.classList.toggle('is-in-flow', anchored);
-                    fixedTray.style.transition = 'none';
-                    fixedTray.style.transform = 'none';
-
-                    const nextTop = fixedTray.getBoundingClientRect().top;
-                    const offset = previousTop - nextTop;
-                    fixedTray.style.transform = 'translateY(' + offset + 'px)';
-                    fixedTray.getBoundingClientRect();
-
-                    window.requestAnimationFrame(function() {
-                        fixedTray.style.transition = '';
-                        fixedTray.style.transform = '';
-                    });
                 }
 
                 function updateFixedTrayPosition() {
                     const trayHeight = Math.ceil(fixedTray.getBoundingClientRect().height);
                     fixedTraySlot.style.height = trayHeight + 'px';
                     listContainer.style.setProperty('--fixedtray-height', trayHeight + 'px');
+
+                    if (window.innerWidth <= 768) {
+                        setFixedTrayAnchored(false);
+                        return;
+                    }
 
                     const rows = listContainer.querySelectorAll('.row');
                     const lastRow = rows[rows.length - 1];
@@ -697,7 +697,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     // Google Maps v3.32+ gerencia redimensionamento automaticamente
-    // CSS resize: both permite redimensionar a div e o mapa se ajusta sozinho
+    // A largura acompanha a lista; a altura pode ser redimensionada diretamente.
     console.log('✅ Google Maps com redimensionamento automático ativado');
     
     // Debug: Log global para verificar se há erros relacionados à sessão

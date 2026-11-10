@@ -67,6 +67,30 @@
 /* Session timer - isolado em container para evitar movimento */
 .session-timer-container {
     display: inline;
+    white-space: nowrap;
+}
+
+#session-status-bar #session-status-text,
+#session-status-bar #session-user-info {
+    white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#session-status-bar .status-content,
+#session-status-bar .v2-container,
+#session-status-bar .v4-container,
+#session-status-bar .v6-container,
+#session-status-bar .v8-container,
+#session-status-bar .v6-content,
+#session-status-bar .v8-content,
+#session-status-bar .v1-status,
+#session-status-bar .v3-status,
+#session-status-bar .v4-status,
+#session-status-bar .v5-status,
+#session-status-bar .v7-status {
+    min-width: 0;
 }
 
 .session-timer {
@@ -439,6 +463,19 @@
     height: 24px;
     border-radius: 50%;
     object-fit: cover;
+    flex-shrink: 0;
+}
+
+#session-status-bar .v4-user-info {
+    display: flex;
+    align-items: center;
+}
+
+#session-status-bar .v4-user-details {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .variant-v4 .v4-superuser-icon {
@@ -661,4 +698,72 @@
 .variant-v8 .v8-user-link:visited,
 .variant-v8 .v8-user-link:active {
     color: #6c757d !important;
+}
+
+@media (max-width: 768px) {
+    #session-status-bar #session-status-container {
+        padding: 0 8px;
+        gap: 6px;
+        align-items: center;
+    }
+
+    #session-status-bar #session-controls {
+        height: auto;
+        gap: 4px;
+        flex: 0 0 auto;
+        flex-wrap: nowrap;
+    }
+
+    #session-status-bar #session-controls .btn {
+        box-sizing: border-box;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        text-align: center;
+    }
+
+    #session-status-bar #session-controls .btn svg {
+        margin: 0 !important;
+        vertical-align: middle;
+    }
+
+    #session-status-bar .session-button-label {
+        display: none;
+    }
+
+    #session-status-bar #session-close-btn {
+        width: 28px;
+        height: 32px;
+        min-width: 28px;
+        min-height: 32px;
+        margin-left: 0;
+        font-size: 18px;
+    }
+
+    #session-status-bar #session-controls button:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+    }
+
+    #session-status-bar .v6-content,
+    #session-status-bar .v8-content {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    #session-status-bar .v6-status-row,
+    #session-status-bar .v8-status-row,
+    #session-status-bar .v4-status {
+        min-width: 0;
+        flex: 0 1 auto;
+        overflow: hidden;
+    }
+
+    #session-status-bar .v6-user-row,
+    #session-status-bar .v8-user-row {
+        flex: 0 1 auto;
+        margin-top: 0;
+    }
+
 }
