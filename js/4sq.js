@@ -1023,8 +1023,75 @@ function definirParentIdNaLinha(input, id, nome) {
 		input.value = id;
 		if (typeof input.onchange === "function") input.onchange();
 	}
-	if (nome) input.title = nome;
+	if (nome) {
+		input.title = nome;
+		nomesParentCache[id] = nome;
+	}
 }
+
+var nomesParentCache = {};
+
+function obterNomeParent(id, callback) {
+	if (nomesParentCache[id]) return callback(nomesParentCache[id]);
+	var token = getOauthToken();
+	if (!token) return callback(null);
+	var xhr = new XMLHttpRequest();
+	xhr.open("GET", "https://api.foursquare.com/v2/venues/" + id + "?oauth_token=" + token + "&v=" + DATA_VERSIONAMENTO, true);
+	xhr.onreadystatechange = function() {
+		if (xhr.readyState !== 4) return;
+		var nome = null;
+		if (xhr.status === 200) {
+			try {
+				nome = JSON.parse(xhr.responseText).response.venue.name || null;
+			} catch(e) {}
+		}
+		if (nome) nomesParentCache[id] = nome;
+		callback(nome);
+	};
+	xhr.send();
+}
+
+function mostrarDicaParent(input) {
+	var id = String(input.value || "").trim();
+	if (!/^[0-9a-f]{24}$/i.test(id)) return;
+	obterNomeParent(id, function(nome) {
+		// Ignora respostas tardias se o foco/mouse já saiu ou o ID mudou
+		if (String(input.value || "").trim() !== id) return;
+		if (input !== document.activeElement && !input.matches(":hover")) return;
+		var rotulo = nome ? escapeTooltipHtml(nome) : "Local não encontrado";
+		dijit.showTooltip("<span style=\"font-size: 12px\">" + rotulo + "</span>", input);
+	});
+}
+
+function inicializarDicaParent() {
+	// O campo só é renderizado pelo edit.php quando "Dentro" foi selecionado
+	if (!document.querySelector("input[name=parentId][type=text]")) return;
+	function alvoParent(event) {
+		var alvo = event.target;
+		return alvo && alvo.name === "parentId" && alvo.type === "text" ? alvo : null;
+	}
+	function mostrar(event) {
+		var alvo = alvoParent(event);
+		if (alvo) mostrarDicaParent(alvo);
+	}
+	function ocultar(event) {
+		var alvo = alvoParent(event);
+		if (alvo && alvo !== document.activeElement) dijit.hideTooltip(alvo);
+	}
+	document.addEventListener("mouseover", mostrar);
+	document.addEventListener("focusin", mostrar);
+	document.addEventListener("mouseout", ocultar);
+	document.addEventListener("focusout", function(event) {
+		var alvo = alvoParent(event);
+		if (alvo) dijit.hideTooltip(alvo);
+	});
+	document.addEventListener("input", function(event) {
+		var alvo = alvoParent(event);
+		if (alvo) dijit.hideTooltip(alvo);
+	});
+}
+
+dojo.addOnLoad(inicializarDicaParent);
 
 function inicializarBuscaParent() {
 	if (parentSearchWidget) return;
