@@ -41,6 +41,7 @@ if ($oauthToken && ($sessionManager->get('file') != null)) {
     $venuesIds = $sessionManager->get('venuesIds');
     $campos = $sessionManager->get('campos');
     $editChains = is_array($campos) && in_array('redes', $campos);
+    $editHours = is_array($campos) && in_array('horas', $campos);
     if ($sessionManager->has('venues')) {
         $sessionManager->remove('venues');
     }
@@ -156,6 +157,7 @@ body.loading #listContainer {
 window.appBootstrap = window.appBootstrap || {};
 window.appBootstrap.oauthToken = <?php echo json_encode($oauthToken, JSON_UNESCAPED_SLASHES); ?>;
 window.appBootstrap.editChains = <?php echo $editChains ? 'true' : 'false'; ?>;
+window.appBootstrap.editHours = <?php echo $editHours ? 'true' : 'false'; ?>;
 window.appBootstrap.superuserLevel = <?php echo json_encode($superuserLevel); ?>;
 </script>
 <script src="js/google-maps-config.php?v=5.0.1" defer></script>
@@ -263,7 +265,7 @@ function renderizarCampo(string $tipo, string $name, array $config, int $ajusteI
     }
     
     $width = $config['width'] + $ajusteInput;
-    $maxlength = $config['maxlength'] ?? 256;
+    $maxlength = array_key_exists('maxlength', $config) ? $config['maxlength'] : 256;
     $placeholder = htmlspecialchars($config['placeholder']);
     $namePtbr = htmlspecialchars($config['name_ptbr']);
 
@@ -274,7 +276,7 @@ function renderizarCampo(string $tipo, string $name, array $config, int $ajusteI
     $maxStyle = isset($config['max']) ? ' max-width: ' . $config['max'] . ';' : '';
 
     return '<input type="text" dojoType="dijit.form.TextBox" name="' . htmlspecialchars($name) . '" ' .
-           'maxlength="' . $maxlength . '" value="" placeHolder="' . $placeholder . '" ' .
+           ($maxlength !== null ? 'maxlength="' . $maxlength . '" ' : '') . 'value="" placeHolder="' . $placeholder . '" ' .
            'style="flex: ' . $flex . '; min-width: ' . $min . ';' . $maxStyle . ' margin-left: 5px;" ' .
            'onchange="verificarAlteracao(this, ' . $indice . ')" ' .
            'data-name-ptbr="' . $namePtbr . '">' . chr(10);
@@ -297,7 +299,8 @@ $configCampos = [
     'instagram' => ['width' => 7, 'max' => '18em', 'maxlength' => 51, 'placeholder' => 'Instagram', 'name_ptbr' => 'Instagram'],
     'venuell' => ['width' => 7, 'min' => 'var(--fit-min-venuell, 12em)', 'max' => '16em', 'maxlength' => 402, 'placeholder' => 'Lat/Long', 'name_ptbr' => 'Lat/Long'],
     'description' => ['width' => 7, 'maxlength' => 300, 'placeholder' => 'Descrição', 'name_ptbr' => 'Descrição'],
-    'menu' => ['width' => 7, 'maxlength' => 256, 'placeholder' => 'Menu', 'name_ptbr' => 'Menu']
+    'menu' => ['width' => 7, 'maxlength' => 256, 'placeholder' => 'Menu', 'name_ptbr' => 'Menu'],
+    'hours' => ['width' => 28, 'min' => '14em', 'max' => '48em', 'maxlength' => null, 'placeholder' => 'Horas', 'name_ptbr' => 'Horas']
 ];
 
 $i = 0;
@@ -400,11 +403,10 @@ foreach ($file as $f) {
         if ($editMenu) {
             echo renderizarCampo('text', 'menu', $configCampos['menu'], $ajusteInput, $i - 1);
         }
+        if ($editHours) {
+            echo renderizarCampo('text', 'hours', $configCampos['hours'], 0, $i - 1);
+        }
 		
-		//if ($editHours) {
-			//echo '<input type="text" dojoType="dijit.form.TextBox" name="hours" maxlength="256" value=" " placeHolder="Horas" style="width: ', 8 + $ajusteInput, 'em; margin-left: 5px;" onchange="verificarAlteracao(this, ', $i - 1, ')" data-name-ptbr="Horas">', chr(10);
-		//}
-	
 		echo '<input type="hidden" id="cid', $i - 1, '" name="categoryId"><input type="hidden" id="cna', $i - 1, '" name="categoryName"><input type="hidden" id="cic', $i - 1, '" name="categoryIcon"><input type="hidden" id="chid', $i - 1, '" name="venueChainId"><input type="hidden" id="chna', $i - 1, '" name="venueChainName"><input type="hidden" id="chic', $i - 1, '" name="venueChainLogo"><input type="hidden" id="vdt', $i - 1, '" name="createdAt"><input type="hidden" id="vcc', $i - 1, '" name="checkinsCount"><input type="hidden" id="vuc', $i - 1, '" name="usersCount"><input type="hidden" id="vtc', $i - 1, '" name="tipCount"><input type="hidden" id="vpc', $i - 1, '" name="photosCount"><input type="hidden" id="vhc', $i - 1, '" name="likesCount"><input type="hidden" id="vlc', $i - 1, '" name="listedCount"><input type="hidden" id="vic', $i - 1, '" name="isClosed"><input type="hidden" id="vip', $i - 1, '" name="isPrivate"><input type="hidden" id="vid', $i - 1, '" name="isDeleted"><input type="hidden" id="vrf', $i - 1, '" name="verified">', chr(10);
 		echo '<span id="result', $i - 1, '"></span>', chr(10), '</form>', chr(10), '</section>', chr(10);
 	}
@@ -468,6 +470,45 @@ foreach ($file as $f) {
 		<button data-dojo-type="dijit.form.Button" type="button" data-dojo-props="onClick:function(){ dijit.byId('dlg_chains').hide(); }" style="margin: 0 0.2em;">Cancelar</button>
 	</span>
     <div id="venueChainIndex" class="dialog-state"></div><div id="chainsIds" class="dialog-state"></div><div id="chainsLogos" class="dialog-state"></div>
+</div>
+<!-- Janela de edição dos horários -->
+<div data-dojo-type="dijit.Dialog" id="dlg_hours" data-dojo-props='title:"Horas"' style="display:none; width: 540px; max-width: calc(100vw - 24px);">
+    <div class="dijitDialogPaneContentArea">
+        <p id="hoursTargets"></p>
+        <details>
+            <summary>Horários atuais por local</summary>
+            <ul id="hoursCurrent"></ul>
+        </details>
+        <fieldset>
+            <legend>Dias de início</legend>
+            <label><input type="checkbox" name="hoursDay" value="1"> Seg</label>
+            <label><input type="checkbox" name="hoursDay" value="2"> Ter</label>
+            <label><input type="checkbox" name="hoursDay" value="3"> Qua</label>
+            <label><input type="checkbox" name="hoursDay" value="4"> Qui</label>
+            <label><input type="checkbox" name="hoursDay" value="5"> Sex</label>
+            <label><input type="checkbox" name="hoursDay" value="6"> Sáb</label>
+            <label><input type="checkbox" name="hoursDay" value="7"> Dom</label>
+        </fieldset>
+        <p>
+            <label for="hoursStart">Abre</label>
+            <input id="hoursStart" data-dojo-type="dijit.form.TimeTextBox" type="text" style="width: 8em;">
+            <label for="hoursEnd">Fecha</label>
+            <input id="hoursEnd" data-dojo-type="dijit.form.TimeTextBox" type="text" style="width: 8em;">
+            <label><input id="hoursNextDay" type="checkbox"> Dia seguinte</label>
+        </p>
+        <p>
+            <button data-dojo-type="dijit.form.Button" type="button" onclick="adicionarIntervaloHoras()">Adicionar</button>
+            <button data-dojo-type="dijit.form.Button" type="button" onclick="fecharDiasHoras()">Fechado nos dias selecionados</button>
+            <button data-dojo-type="dijit.form.Button" type="button" onclick="definirHoras24()">24/7</button>
+        </p>
+        <ul id="hoursIntervals" aria-label="Horários configurados"></ul>
+        <label for="hoursPaste">Colar horários</label>
+        <textarea id="hoursPaste" rows="3" style="display:block; width:100%; box-sizing:border-box;" placeholder="seg–sex 08:00–12:00, 13:00–22:00"></textarea>
+        <p><button data-dojo-type="dijit.form.Button" type="button" onclick="colarHoras()">Importar horários</button></p>
+        <p id="hoursStatus" role="status" aria-live="polite"></p>
+        <button id="applyHoursButton" data-dojo-type="dijit.form.Button" type="button" onclick="aplicarHoras()">OK</button>
+        <button data-dojo-type="dijit.form.Button" type="button" onclick="dijit.byId('dlg_hours').hide()">Cancelar</button>
+    </div>
 </div>
 <!-- Barra de Progresso ao Salvar -->
 <div data-dojo-type="dijit.Dialog" id="dlg_save" data-dojo-props='title:"Salvando locais..."'>

@@ -1,6 +1,6 @@
 ---
 name: venue-editing-workflow
-description: Documenta o fluxo central do produto — Import → Load → Edit → Save de venues do Foursquare (load.php, edit.php, js/4sq.js) — incluindo a lista EDITABLE_FIELDS, as funções core de js/4sq.js, e o padrão de tratamento de status HTTP da API. Use ao adicionar/alterar um campo editável, modificar o fluxo de carregamento/salvamento em massa, depurar erros de API durante edição, ou entender como main.php/load.php/edit.php se conectam.
+description: Documenta o fluxo central do produto — Import → Load → Edit → Save de venues do Foursquare (load.php, edit.php, js/4sq.js) — incluindo campos editáveis, funções core de js/4sq.js e tratamento de status HTTP da API. Use ao adicionar/alterar um campo editável, modificar o fluxo de carregamento/salvamento em massa, depurar erros de API durante edição, ou entender como main.php/load.php/edit.php se conectam.
 ---
 
 # Venue Editing Workflow
@@ -20,13 +20,15 @@ A aba "Importar locais dentro de outro local" usa `GET /v2/venues/{id}/children`
 
 ## Editable Fields
 
+Campos editáveis, incluindo controles especiais (lista conceitual; não há uma constante `EDITABLE_FIELDS` no código):
+
 ```javascript
-const EDITABLE_FIELDS = [
+[
     'name', 'address', 'crossStreet', 'neighborhood',
     'city', 'state', 'zip', 'phone', 'url',
     'twitter', 'facebook', 'instagram', 'categoryId',
-    'description', 'menu', 'venuell', 'redes' // lat/lng and venue chains
-];
+    'description', 'menu', 'venuell', 'redes', 'hours' // lat/lng, redes e horários
+]
 ```
 
 Ao adicionar um campo editável, mantenha alinhados a seleção/carregamento, a renderização em `edit.php`, a serialização CSV e o payload enviado ao salvar. Campos com modal e controles próprios, como Redes, não usam um input simples de `renderizarCampo()`.
@@ -40,6 +42,14 @@ Com Redes selecionado, `processarRedesVenue()` lê `venueChains` da resposta da 
 No salvamento, `salvarVenues()` envia pelo endpoint `proposeedit` os parâmetros `primaryVenueChainId`, `addVenueChainIds` e `removeVenueChainIds`, somente quando há mudanças. O comportamento desses parâmetros foi testado na API v2, embora não esteja documentado na referência pública da API. Não inferir sucesso apenas pela presença dos parâmetros no payload: verificar status e resultado da API ao validar alterações.
 
 O CSV inclui `venueChainId` apenas quando Redes foi selecionado. Quando disponível, os campos de proposta são `primaryVenueChainId`, `addVenueChainIds` e `removeVenueChainIds`. `normalizarCsv()` deve manter cabeçalho e linhas alinhados nos modos parcial e completo, inclusive após recarga.
+
+## Horários
+
+Selecionar Horas exibe o campo editável na linha e habilita Mais > Editar > Horas. O editor reutiliza `timeframes` estruturados ou grupos e intervalos em português que possa reconstruir com segurança, e busca `GET /v2/venues/{id}/hours` somente quando necessário, tanto em dados parciais quanto completos. Respostas ausentes, incompletas ou com segmentos especiais são desconhecidas: substituição integral pela modal exige confirmação com os IDs afetados. A tooltip mostra os intervalos legíveis ou a descrição retornada quando não reconstruível.
+
+A modal aplica aos locais selecionados ou, sem seleção, a todos os elegíveis. Cada dia informado substitui os intervalos com aquele dia de início; dias não informados são preservados. Pode-se marcar um dia fechado, adicionar múltiplos intervalos, escolher dia seguinte ou 24/7. São aceitos segmentos da API (`1,0800,2200;2,0800,2200`) e linhas como `seg–sex 08:00–12:00, 13:00–22:00`. Remover todos os horários de uma semana é bloqueado enquanto o contrato v2 de remoção não for conhecido.
+
+O salvamento normal envia `hours` somente quando alterado, escapando `+` como parâmetro de formulário; falhas mantêm a alteração pendente. A edição direta da string e o editor separado de CSV não validam o valor localmente: a API aceita ou rejeita o conteúdo. O CSV exportado inclui `hours` quando selecionado, com a string entre aspas; o editor de CSV importa, edita e envia essa coluna quando presente.
 
 ## Category Search and Facebook
 

@@ -66,11 +66,21 @@ function xmlhttpRequest(metodo, endpoint, acao, dados, i, callbacks) {
 				if (callbacks && callbacks.error) {
 					clearTimeout(xmlhttpTimeout);
 					callbacks.error(xmlhttp.status, null);
+				} else if (acao === "edit" && /(?:^|&)hours=/.test(dados)) {
+					clearTimeout(xmlhttpTimeout);
+					atualizarResultado(i, "<img src='img/erro.png' alt='Resposta inválida'>", "<span style=\"font-size: 12px\">Resposta inválida ao salvar horários.</span>");
 				}
 				return false;
 			}
+			var edicaoHoras = acao === "edit" && /(?:^|&)hours=/.test(dados);
+			if (edicaoHoras && xmlhttp.status === 200 && (!resposta.meta || resposta.meta.code !== 200 ||
+				!resposta.response || !Array.isArray(resposta.response.woes) || resposta.response.woes.length)) {
+				clearTimeout(xmlhttpTimeout);
+				atualizarResultado(i, "<img src='img/erro.png' alt='Horários rejeitados'>", "<span style=\"font-size: 12px\">A API rejeitou os horários ou retornou uma resposta inválida.</span>");
+				return;
+			}
 			/*** O erro {"meta":{"code":400,"errorType":"param_error","errorDetail":"Must start with http:\/\/"}} é um bug da API que ocorre quando o campo url é enviado em branco. Mas mesmo dando erro, a venue é corretamente editada. ***/
-			if ((xmlhttp.status == 200) || ((xmlhttp.status == 400) && (resposta.meta.errorType == "param_error") && (resposta.meta.errorDetail == "Must start with http:\/\/"))) {
+			if ((xmlhttp.status == 200) || (!edicaoHoras && (xmlhttp.status == 400) && (resposta.meta.errorType == "param_error") && (resposta.meta.errorDetail == "Must start with http:\/\/"))) {
 				clearTimeout(xmlhttpTimeout);
 				if (callbacks && callbacks.success) {
 					callbacks.success(resposta);
@@ -543,7 +553,7 @@ function salvarVenues() {
 		var totalColunas = document.forms[i].elements.length;
 		for (j = 1; j < totalColunas; j++) {
 			elementName = document.forms[i].elements[j].name;
-			if (['name', 'address', 'crossStreet', 'neighborhood', 'city', 'state', 'parentId', 'zip', 'phone', 'url', 'twitter', 'instagram', 'description'].indexOf(elementName) > -1)
+			if (['name', 'address', 'crossStreet', 'neighborhood', 'city', 'state', 'parentId', 'zip', 'phone', 'url', 'twitter', 'instagram', 'description', 'hours'].indexOf(elementName) > -1)
 				dados += "&" + elementName + "=" + encodeURIComponent(document.forms[i].elements[j].value);
 			else if (elementName == "facebook") {
 				var facebookUsername = document.forms[i].elements[j].value;

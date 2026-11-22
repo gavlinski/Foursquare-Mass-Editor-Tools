@@ -51,7 +51,7 @@ Load the matching `SKILL.md` before working in its area:
 - **session-management** — OAuth2 flow, session-manager.js, system info modal
 - **version-info** — version.php dual HTML/JSON endpoint, build-info.json, badges
 - **analytics-hardening** — bot/scanner filtering layers in analytics.php
-- **venue-editing-workflow** — Import→Load→Edit→Save flow, Chains, CSV behavior, EDITABLE_FIELDS, API error handling
+- **venue-editing-workflow** — Import→Load→Edit→Save flow, Chains, hours, CSV behavior, API error handling
 - **mcp-playwright-auth** — Playwright MCP CDP authentication and token injection
 - **playwright-regression** — @playwright/test regression suite (tests/e2e/)
 

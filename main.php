@@ -452,7 +452,7 @@ if ((isset($_COOKIE['name'])) && (strlen($_COOKIE['name']) > 0))
 								<label for="redes1">Redes</label>
 							</div>
 							<div class="checkbox" style="width: 9.5em;">
-								<input id="horas1" name="campos1[]" dojoType="dijit.form.CheckBox" value="horas" disabled>
+								<input id="horas1" name="campos1[]" dojoType="dijit.form.CheckBox" value="horas">
 								<label for="horas1">Horas</label>
 							</div>
 						</div>
@@ -549,7 +549,7 @@ if ((isset($_COOKIE['name'])) && (strlen($_COOKIE['name']) > 0))
 								<label for="redes2">Redes</label>
 							</div>
 							<div class="checkbox" style="width: 9.5em;">
-								<input id="horas2" name="campos2[]" dojoType="dijit.form.CheckBox" value="horas" disabled>
+								<input id="horas2" name="campos2[]" dojoType="dijit.form.CheckBox" value="horas">
 								<label for="horas2">Horas</label>
 							</div>
 						</div>
@@ -653,7 +653,7 @@ if ((isset($_COOKIE['name'])) && (strlen($_COOKIE['name']) > 0))
 								<label for="redes5">Redes</label>
 							</div>
 							<div class="checkbox" style="width: 9.5em;">
-								<input id="horas5" name="campos5[]" dojoType="dijit.form.CheckBox" value="horas" disabled>
+								<input id="horas5" name="campos5[]" dojoType="dijit.form.CheckBox" value="horas">
 								<label for="horas5">Horas</label>
 							</div>
 						</div>
@@ -747,7 +747,7 @@ if ((isset($_COOKIE['name'])) && (strlen($_COOKIE['name']) > 0))
 								<label for="redes3">Redes</label>
 							</div>
 							<div class="checkbox" style="width: 9.5em;">
-								<input id="horas3" name="campos3[]" dojoType="dijit.form.CheckBox" value="horas" disabled>
+								<input id="horas3" name="campos3[]" dojoType="dijit.form.CheckBox" value="horas">
 								<label for="horas3">Horas</label>
 							</div>
 						</div>
@@ -902,7 +902,7 @@ if ((isset($_COOKIE['name'])) && (strlen($_COOKIE['name']) > 0))
 								<label for="redes4">Redes</label>
 							</div>
 							<div class="checkbox" style="width: 9.5em;">
-								<input id="horas4" name="campos4[]" dojoType="dijit.form.CheckBox" value="horas" disabled>
+								<input id="horas4" name="campos4[]" dojoType="dijit.form.CheckBox" value="horas">
 								<label for="horas4">Horas</label>
 							</div>
 						</div>

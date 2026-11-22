@@ -3,6 +3,7 @@ dojo.require("dijit.Dialog");
 dojo.require("dijit.form.Button");
 dojo.require("dijit.form.CheckBox");
 dojo.require("dijit.form.TextBox");
+dojo.require("dijit.form.TimeTextBox");
 dojo.require("dijit.form.ToggleButton");
 dojo.require("dijit.form.NumberSpinner");
 dojo.require("dijit.Tooltip");
@@ -85,6 +86,9 @@ function handleMissingOauthToken(contexto) {
 
 var categorias = [];
 var redes = [];
+var horarios = [];
+var requisicoesHorarios = [];
+var horasDialogo = { dias: {}, alvos: [], geracao: 0 };
 var store = {};
 var categorySearchWidget = null;
 var categorySearchItems = [];
@@ -633,26 +637,463 @@ function compare(el1, el2, index) {
 
 function retryRequest(i) {
 	if (failedRequests[i]) {
+		if (failedRequests[i].acao === "edit" && horarios[i] && horarios[i].pendente) {
+			if (totalEditadas < totalParaSalvar) {
+				window.alert("Aguarde a conclusão dos demais salvamentos antes de tentar novamente.");
+				return;
+			}
+			clearTimeout(timer);
+			salvarVenues();
+			return;
+		}
 		var req = failedRequests[i];
 		dojo.byId("result" + i).innerHTML = "<img src='img/loading.gif' alt='Retrying...'>";
 		xmlhttpRequest(req.metodo, req.endpoint, req.acao, req.dados, i);
 	}
 }
 
-function xmlhttpRequest(metodo, endpoint, acao, dados, i) {
+var DIAS_HORAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
+
+function minutosHoras(valor, fim) {
+	var match = /^(\+)?(\d{2})(\d{2})$/.exec(valor);
+	if (!match) throw new Error("Horário inválido: " + valor);
+	var hora = Number(match[2]), minuto = Number(match[3]);
+	if (minuto > 59 || hora > 24 || (hora === 24 && minuto !== 0) ||
+		(!fim && (match[1] || hora === 24)) || (match[1] && hora === 24))
+		throw new Error("Horário inválido: " + valor);
+	return hora * 60 + minuto + (match[1] ? 1440 : 0);
+}
+
+function validarSegmentosHoras(segmentos) {
+	var intervalos = segmentos.map(function(segmento) {
+		if (!Number.isInteger(segmento.dia) || segmento.dia < 1 || segmento.dia > 7)
+			throw new Error("Dia inválido.");
+		var inicio = minutosHoras(segmento.inicio, false);
+		var fim = minutosHoras(segmento.fim, true);
+		if (fim <= inicio || fim - inicio > 1440)
+			throw new Error("O fim deve ser posterior ao início, com duração de até 24 horas.");
+		return { inicio: (segmento.dia - 1) * 1440 + inicio, fim: (segmento.dia - 1) * 1440 + fim };
+	});
+	for (var i = 0; i < intervalos.length; i++) {
+		for (var j = i + 1; j < intervalos.length; j++) {
+			for (var deslocamento = -10080; deslocamento <= 10080; deslocamento += 10080) {
+				if (intervalos[i].inicio < intervalos[j].fim + deslocamento &&
+					intervalos[j].inicio + deslocamento < intervalos[i].fim)
+					throw new Error("Há intervalos duplicados ou sobrepostos, inclusive entre dias.");
+			}
+		}
+	}
+	return segmentos;
+}
+
+function serializarHoras(segmentos) {
+	return validarSegmentosHoras(segmentos.slice()).sort(function(a, b) {
+		return a.dia - b.dia || minutosHoras(a.inicio, false) - minutosHoras(b.inicio, false);
+	}).map(function(s) { return s.dia + "," + s.inicio + "," + s.fim; }).join(";");
+}
+
+function lerHorasApi(response) {
+	var hours = response && response.hours;
+	if (!hours || !Array.isArray(hours.timeframes) || !hours.timeframes.length)
+		throw new Error("Horários existentes indisponíveis.");
+	var segmentos = [];
+	hours.timeframes.forEach(function(frame) {
+		var dias = frame.days;
+		if (typeof dias === "string") {
+			var nomes = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"];
+			var texto = dias.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f.]/g, "");
+			var match = /^(seg|ter|qua|qui|sex|sab|dom)(?:\s*[-–—]\s*(seg|ter|qua|qui|sex|sab|dom))?$/.exec(texto.trim());
+			if (!match) throw new Error("Dias dos horários não estão estruturados.");
+			var primeiro = nomes.indexOf(match[1]), ultimo = match[2] ? nomes.indexOf(match[2]) : primeiro;
+			if (ultimo < primeiro) throw new Error("Intervalo de dias não interpretável.");
+			dias = [];
+			for (var dia = primeiro; dia <= ultimo; dia++) dias.push(dia + 1);
+		}
+		if (!Array.isArray(dias) || !dias.length || !Array.isArray(frame.open) ||
+			!Array.isArray(frame.segments) || frame.segments.length)
+			throw new Error("Horários existentes não podem ser reconstruídos com segurança.");
+		dias.forEach(function(dia) {
+			frame.open.forEach(function(open) {
+				var inicio = open && open.start, fim = open && open.end;
+				if ((typeof inicio !== "string" || typeof fim !== "string") && open && typeof open.renderedTime === "string") {
+					var intervalo = /^(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})$/.exec(open.renderedTime.trim());
+					if (intervalo) {
+						inicio = intervalo[1].padStart(2, "0") + intervalo[2];
+						fim = intervalo[3].padStart(2, "0") + intervalo[4];
+						if (minutosHoras(fim, true) < minutosHoras(inicio, false)) fim = "+" + fim;
+					}
+				}
+				if (typeof inicio !== "string" || typeof fim !== "string")
+					throw new Error("Horários existentes não estão estruturados.");
+				segmentos.push({ dia: dia, inicio: inicio, fim: fim });
+			});
+		});
+	});
+	if (!segmentos.length) throw new Error("Horários existentes indisponíveis.");
+	validarSegmentosHoras(segmentos);
+	return segmentos;
+}
+
+function lerTextoHoras(texto) {
+	texto = texto.trim();
+	if (!texto) throw new Error("Informe horários para importar.");
+	var segmentos = [];
+	if (/^[1-7],/.test(texto)) {
+		texto.split(";").forEach(function(parte) {
+			var match = /^([1-7]),(\d{4}),(\+?\d{4})$/.exec(parte.trim());
+			if (!match) throw new Error("Formato da API inválido.");
+			segmentos.push({ dia: Number(match[1]), inicio: match[2], fim: match[3] });
+		});
+	} else {
+		var dias = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"];
+		texto.split(/\r?\n/).forEach(function(linha) {
+			var normal = linha.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+			var match = /^(seg|ter|qua|qui|sex|sab|dom)(?:\s*[-–—]\s*(seg|ter|qua|qui|sex|sab|dom))?\s+(.+)$/.exec(normal);
+			if (!match) throw new Error("Linha inválida: " + linha);
+			var primeiro = dias.indexOf(match[1]), ultimo = match[2] ? dias.indexOf(match[2]) : primeiro;
+			if (ultimo < primeiro) throw new Error("Intervalo de dias inválido: " + linha);
+			match[3].split(",").forEach(function(intervalo) {
+				var horas = /^\s*(\d{2}):(\d{2})\s*[-–—]\s*(\d{2}):(\d{2})\s*$/.exec(intervalo);
+				if (!horas) throw new Error("Intervalo inválido: " + intervalo);
+				var inicio = horas[1] + horas[2], fim = horas[3] + horas[4];
+				var inicioMin = minutosHoras(inicio, false), fimMin = minutosHoras(fim, true);
+				if (fimMin < inicioMin) fim = "+" + fim;
+				for (var dia = primeiro; dia <= ultimo; dia++)
+					segmentos.push({ dia: dia + 1, inicio: inicio, fim: fim });
+			});
+		});
+	}
+	return validarSegmentosHoras(segmentos);
+}
+
+function atualizarCsvHoras(i) {
+	var coluna = csv[0] && csv[0].indexOf("hours");
+	if (coluna >= 0 && csv[i + 1])
+		csv[i + 1][coluna] = '"' + (horarios[i] && horarios[i].valor || "").replace(/"/g, '""') + '"';
+}
+
+function atualizarCampoHoras(i) {
+	var campo = document.forms[i].elements.namedItem("hours");
+	if (!campo) return;
+	var horario = horarios[i], widget = campo.id && dijit.byId(campo.id);
+	if (widget) widget.set("value", horario && horario.valor || "", false);
+	else campo.value = horario && horario.valor || "";
+	atualizarCsvHoras(i);
+	atualizarTooltipHoras(i);
+}
+
+function atualizarTooltipHoras(i) {
+	var campo = document.forms[i].elements.namedItem("hours");
+	if (!campo || !campo.id) return;
+	var horario = horarios[i], linhas = [];
+	if (horario && horario.conhecido) {
+		var dias = DIAS_HORAS.map(function(_, dia) {
+			var intervalos = horario.segmentos.filter(function(s) { return s.dia === dia + 1; });
+			return intervalos.length ? intervalos.map(formatarIntervaloHoras).join(", ") : "Fechado";
+		});
+		for (var inicio = 0; inicio < dias.length;) {
+			var fim = inicio;
+			while (fim + 1 < dias.length && dias[fim + 1] === dias[inicio]) fim++;
+			var nome = DIAS_HORAS[inicio];
+			nome = nome.charAt(0).toUpperCase() + nome.slice(1);
+			if (fim !== inicio) {
+				var ultimo = DIAS_HORAS[fim];
+				nome += "–" + ultimo.charAt(0).toUpperCase() + ultimo.slice(1);
+			}
+			linhas.push(nome + ": " + dias[inicio]);
+			inicio = fim + 1;
+		}
+	} else if (horario && horario.descricao) {
+		linhas = horario.descricao;
+	} else {
+		linhas = [horario && horario.erro || "Horários indisponíveis."];
+	}
+	createTooltip(campo.id, '<span style="font-size: 12px">' + linhas.map(escapeTooltipHtml).join("<br>") + "</span>");
+}
+
+function descricaoHorasApi(hours) {
+	if (!hours || !Array.isArray(hours.timeframes)) return [];
+	return hours.timeframes.map(function(frame) {
+		if (!frame || !Array.isArray(frame.open)) return "";
+		var dias = frame.days;
+		if (Array.isArray(dias)) {
+			dias = dias.map(function(dia) {
+				return Number.isInteger(dia) && dia >= 1 && dia <= 7 ? DIAS_HORAS[dia - 1] : "";
+			}).filter(Boolean).join(", ");
+		}
+		if (typeof dias !== "string" || !dias) return "";
+		var intervalos = frame.open.map(function(open) {
+			if (!open) return "";
+			if (typeof open.renderedTime === "string") return open.renderedTime;
+			if (typeof open.start === "string" && /^\d{4}$/.test(open.start) &&
+				typeof open.end === "string" && /^\+?\d{4}$/.test(open.end))
+				return formatarIntervaloHoras({ inicio: open.start, fim: open.end });
+			return "";
+		}).filter(Boolean);
+		var especiais = !Array.isArray(frame.segments) || frame.segments.length > 0;
+		var descricao = intervalos.join(", ") || (!frame.open.length && !especiais ? "Fechado" : "Horários não interpretáveis");
+		if (especiais) descricao += " (detalhes adicionais não interpretados)";
+		return dias + ": " + descricao;
+	}).filter(Boolean);
+}
+
+function carregarHorasDisponiveis(venue, i) {
+	var opcoes = [venue.hours, venue.defaultHours], descricao = [];
+	for (var n = 0; n < opcoes.length; n++) {
+		if (!opcoes[n]) continue;
+		if (!descricao.length) descricao = descricaoHorasApi(opcoes[n]);
+		try {
+			var segmentos = lerHorasApi({ hours: opcoes[n] });
+			horarios[i] = { conhecido: true, segmentos: segmentos, valor: serializarHoras(segmentos), pendente: false };
+			atualizarCampoHoras(i);
+			return true;
+		} catch (error) {
+			debugLog("⚠️ Horários da venue não reconstruíveis:", error.message);
+		}
+	}
+	if (descricao.length) horarios[i] = { conhecido: false, segmentos: [], valor: "", pendente: false, descricao: descricao };
+	return false;
+}
+
+function carregarHorarioVenue(i, token) {
+	if (requisicoesHorarios[i]) return requisicoesHorarios[i].promessa;
+	if (horarios[i] && (horarios[i].conhecido || horarios[i].pendente || horarios[i].erro)) return Promise.resolve();
+	var requisicao = {};
+	requisicoesHorarios[i] = requisicao;
+	requisicao.promessa = new Promise(function(resolve) {
+		var url = "https://api.foursquare.com/v2/venues/" + encodeURIComponent(document.forms[i]["venue"].value) +
+			"/hours?oauth_token=" + encodeURIComponent(token) + "&v=" + DATA_VERSIONAMENTO;
+		xmlhttpRequest("GET", url, "hours", null, i, {
+			success: function(response) {
+				if (requisicoesHorarios[i] !== requisicao) { resolve(); return; }
+				try {
+					var segmentos = lerHorasApi(response);
+					horarios[i] = { conhecido: true, segmentos: segmentos, valor: serializarHoras(segmentos), pendente: false };
+					atualizarCampoHoras(i);
+				} catch (error) {
+					var descricao = descricaoHorasApi(response.hours);
+					horarios[i] = { conhecido: false, segmentos: [], valor: "", pendente: false, erro: error.message, descricao: descricao.length ? descricao : (horarios[i] && horarios[i].descricao) };
+					atualizarCampoHoras(i);
+					console.warn("⚠️ Horários não interpretáveis para o local " + (i + 1) + ":", error.message);
+				}
+				requisicoesHorarios[i] = null;
+				resolve();
+			},
+			error: function(mensagem) {
+				if (requisicoesHorarios[i] === requisicao) {
+					horarios[i] = { conhecido: false, segmentos: [], valor: "", pendente: false, erro: mensagem, descricao: horarios[i] && horarios[i].descricao };
+					atualizarCampoHoras(i);
+					requisicoesHorarios[i] = null;
+				}
+				console.warn("⚠️ " + mensagem + " Local " + (i + 1) + ".");
+				resolve();
+			}
+		});
+	});
+	return requisicao.promessa;
+}
+
+function statusHoras(mensagem) {
+	dojo.byId("hoursStatus").textContent = mensagem;
+}
+
+function diasSelecionadosHoras() {
+	return Array.from(document.querySelectorAll('input[name="hoursDay"]:checked')).map(function(input) {
+		return Number(input.value);
+	});
+}
+
+function segmentosDiasHoras(dias) {
+	return Object.keys(dias).reduce(function(todos, dia) { return todos.concat(dias[dia]); }, []);
+}
+
+function formatarIntervaloHoras(s) {
+	return s.inicio.slice(0, 2) + ":" + s.inicio.slice(2) + "–" +
+		(s.fim.charAt(0) === "+" ? s.fim.slice(1, 3) + ":" + s.fim.slice(3) + " (dia seguinte)" :
+			s.fim.slice(0, 2) + ":" + s.fim.slice(2));
+}
+
+function mostrarHorariosAtuais(alvos) {
+	var lista = dojo.byId("hoursCurrent");
+	lista.textContent = "";
+	alvos.forEach(function(i) {
+		var item = document.createElement("li"), horario = horarios[i];
+		var descricao = horario && horario.conhecido ? horario.segmentos.map(function(s) {
+			return DIAS_HORAS[s.dia - 1] + " " + formatarIntervaloHoras(s);
+		}).join("; ") : (horario && horario.erro || "Horários indisponíveis");
+		item.textContent = document.forms[i]["venue"].value + ": " + descricao;
+		lista.appendChild(item);
+	});
+}
+
+function desenharHoras() {
+	var lista = dojo.byId("hoursIntervals");
+	lista.textContent = "";
+	Object.keys(horasDialogo.dias).sort().forEach(function(dia) {
+		var intervalos = horasDialogo.dias[dia];
+		(intervalos.length ? intervalos : [null]).forEach(function(s, index) {
+			var item = document.createElement("li");
+			var texto = s ? formatarIntervaloHoras(s) : "Fechado";
+			item.appendChild(document.createTextNode(DIAS_HORAS[Number(dia) - 1] + ": " + texto + " "));
+			var remover = document.createElement("button");
+			remover.type = "button";
+			remover.textContent = "Remover";
+			remover.setAttribute("aria-label", "Remover " + DIAS_HORAS[Number(dia) - 1] + " " + texto);
+			remover.onclick = function() {
+				if (s) horasDialogo.dias[dia].splice(index, 1);
+				if (!horasDialogo.dias[dia].length) delete horasDialogo.dias[dia];
+				desenharHoras();
+			};
+			item.appendChild(remover);
+			lista.appendChild(item);
+		});
+	});
+}
+
+function abrirEditorHoras() {
+	var selecionadas = dojo.query("input[name=selecao]:checked").length > 0;
+	var alvos = Array.from(dojo.query("input[name=selecao]")).map(function(input, i) {
+		return !input.disabled && (!selecionadas || input.checked) ? i : -1;
+	}).filter(function(i) { return i >= 0; });
+	horasDialogo = { dias: {}, alvos: alvos, geracao: horasDialogo.geracao + 1 };
+	var geracao = horasDialogo.geracao;
+	document.querySelectorAll('input[name="hoursDay"]').forEach(function(input) { input.checked = false; });
+	dojo.byId("hoursNextDay").checked = false;
+	dojo.byId("hoursPaste").value = "";
+	dojo.byId("hoursCurrent").textContent = "";
+	dijit.byId("hoursStart").set("value", null);
+	dijit.byId("hoursEnd").set("value", null);
+	desenharHoras();
+	dojo.byId("hoursTargets").textContent = alvos.length + (selecionadas ? " locais selecionados." : " locais elegíveis.");
+	statusHoras(alvos.length ? "Carregando horários existentes..." : "Nenhum local elegível.");
+	dijit.byId("applyHoursButton").set("disabled", true);
+	dijit.byId("dlg_hours").show();
+	var token = getOauthToken();
+	if (!token) { handleMissingOauthToken("carregar horários"); return; }
+	Promise.all(alvos.map(function(i) { return carregarHorarioVenue(i, token); })).then(function() {
+		if (geracao !== horasDialogo.geracao) return;
+		var desconhecidos = alvos.filter(function(i) { return !horarios[i] || !horarios[i].conhecido; });
+		mostrarHorariosAtuais(alvos);
+		statusHoras(desconhecidos.length ? "Alguns horários não puderam ser lidos; será solicitada confirmação antes da substituição." : "Configure os dias que deseja alterar.");
+		dijit.byId("applyHoursButton").set("disabled", !alvos.length);
+	});
+}
+
+function adicionarIntervaloHoras() {
+	try {
+		var dias = diasSelecionadosHoras();
+		var inicio = dijit.byId("hoursStart").get("value"), fim = dijit.byId("hoursEnd").get("value");
+		if (!dias.length || !(inicio instanceof Date) || isNaN(inicio.getTime()) || !(fim instanceof Date) || isNaN(fim.getTime()))
+			throw new Error("Selecione dias e informe os dois horários.");
+		var formatar = function(data) { return addZero(data.getHours()) + "" + addZero(data.getMinutes()); };
+		var inicioTexto = formatar(inicio), fimTexto = formatar(fim);
+		if (dojo.byId("hoursNextDay").checked) fimTexto = fimTexto === "0000" ? "2400" : "+" + fimTexto;
+		var novo = Object.assign({}, horasDialogo.dias);
+		dias.forEach(function(dia) {
+			novo[dia] = (novo[dia] || []).concat({ dia: dia, inicio: inicioTexto, fim: fimTexto });
+		});
+		validarSegmentosHoras(segmentosDiasHoras(novo));
+		horasDialogo.dias = novo;
+		desenharHoras();
+		statusHoras("Intervalo adicionado.");
+	} catch (error) { statusHoras(error.message); }
+}
+
+function fecharDiasHoras() {
+	var dias = diasSelecionadosHoras();
+	if (!dias.length) { statusHoras("Selecione os dias que estarão fechados."); return; }
+	dias.forEach(function(dia) { horasDialogo.dias[dia] = []; });
+	desenharHoras();
+	statusHoras("Dias marcados como fechados.");
+}
+
+function definirHoras24() {
+	horasDialogo.dias = {};
+	for (var dia = 1; dia <= 7; dia++)
+		horasDialogo.dias[dia] = [{ dia: dia, inicio: "0000", fim: "2400" }];
+	desenharHoras();
+	statusHoras("Funcionamento 24 horas todos os dias.");
+}
+
+function colarHoras() {
+	try {
+		var segmentos = lerTextoHoras(dojo.byId("hoursPaste").value), dias = {};
+		segmentos.forEach(function(s) { (dias[s.dia] || (dias[s.dia] = [])).push(s); });
+		horasDialogo.dias = dias;
+		desenharHoras();
+		statusHoras("Horários importados. Confira antes de aplicar.");
+	} catch (error) { statusHoras(error.message); }
+}
+
+function aplicarHoras() {
+	try {
+		var dias = Object.keys(horasDialogo.dias);
+		if (!dias.length) throw new Error("Configure ao menos um dia.");
+		var desconhecidos = horasDialogo.alvos.filter(function(i) { return !horarios[i] || !horarios[i].conhecido; });
+		var novas = horasDialogo.alvos.map(function(i) {
+			var atual = horarios[i];
+			var preservados = atual && atual.conhecido ? atual.segmentos.filter(function(s) {
+				return !Object.prototype.hasOwnProperty.call(horasDialogo.dias, s.dia);
+			}) : [];
+			var segmentos = preservados.concat(segmentosDiasHoras(horasDialogo.dias));
+			if (!segmentos.length) throw new Error("Não é possível remover todos os horários: a API v2 não confirmou esse comportamento.");
+			return { i: i, segmentos: segmentos, valor: serializarHoras(segmentos) };
+		});
+		if (desconhecidos.length && !window.confirm("Os horários existentes dos locais " + desconhecidos.map(function(i) {
+			return document.forms[i]["venue"].value;
+		}).join(", ") + " não puderam ser lidos. Substituir integralmente pode apagar horários existentes. Continuar?")) return;
+		novas.forEach(function(novo) {
+			var anterior = horarios[novo.i];
+			if (anterior && anterior.conhecido && anterior.valor === novo.valor) return;
+			horarios[novo.i] = { conhecido: true, segmentos: novo.segmentos, valor: novo.valor, pendente: true };
+			atualizarCampoHoras(novo.i);
+			marcarLinhaEditada(novo.i);
+			dojo.byId("result" + novo.i).innerHTML = "";
+		});
+		dijit.byId("dlg_hours").hide();
+	} catch (error) { statusHoras(error.message); }
+}
+
+function xmlhttpRequest(metodo, endpoint, acao, dados, i, callbacks) {
 	var xmlhttp = new XMLHttpRequest();
 	var item = "result" + i;
 	var imagem, dica;
+	var requestSettled = false;
 	//var acao = /[^/]*$/.exec(endpoint)[0];
 	xmlhttp.onreadystatechange = function() {
-		if (xmlhttp.readyState == 4) {
+		if (xmlhttp.readyState == 4 && !requestSettled) {
+			requestSettled = true;
 			try {
 				var resposta = JSON.parse(xmlhttp.responseText);
 			} catch(e) {
+				if (acao === "hours" && callbacks) {
+					clearTimeout(xmlhttpTimeout);
+					callbacks.error("Resposta de horários inválida.");
+				} else if (acao === "edit" && horarios[i] && horarios[i].pendente) {
+					clearTimeout(xmlhttpTimeout);
+					totalTimeout++;
+					atualizarFalhas(metodo, i, acao, true);
+					failedRequests[i] = {metodo: metodo, endpoint: endpoint, acao: acao, dados: dados};
+					atualizarDicaResultado(item, "<img src='img/erro.png' onclick='retryRequest(" + i + ")' style='cursor: pointer;' alt='Resposta inválida'>", "Resposta inválida ao salvar horários.");
+				} else {
+					requestSettled = false;
+				}
 				return false;
 			}
+			if (acao === "hours" && callbacks) {
+				clearTimeout(xmlhttpTimeout);
+				if (xmlhttp.status === 200 && resposta.meta && resposta.meta.code === 200 && resposta.response) {
+					callbacks.success(resposta.response);
+				} else {
+					callbacks.error("Não foi possível carregar os horários (HTTP " + xmlhttp.status + ").");
+				}
+				return;
+			}
+			var edicaoHoras = acao === "edit" && horarios[i] && horarios[i].pendente;
+			var rejeitadaHoras = edicaoHoras && (!resposta.meta || resposta.meta.code !== 200 ||
+				!resposta.response || !Array.isArray(resposta.response.woes) || resposta.response.woes.length > 0);
 			/*** O erro {"meta":{"code":400,"errorType":"param_error","errorDetail":"Must start with http:\/\/"}} é um bug da API que ocorre quando o campo url é enviado em branco. Mas mesmo dando erro, a venue é corretamente editada. ***/
-			if ((xmlhttp.status == 200) || ((xmlhttp.status == 400) && (resposta.meta.errorType == "param_error") && (resposta.meta.errorDetail == "Must start with http:\/\/"))) {
+			if (!rejeitadaHoras && ((xmlhttp.status == 200) || ((xmlhttp.status == 400) && (resposta.meta.errorType == "param_error") && (resposta.meta.errorDetail == "Must start with http:\/\/")))) {
 				clearTimeout(xmlhttpTimeout);
 
 				// Remove indicador visual de erro em caso de sucesso
@@ -665,6 +1106,10 @@ function xmlhttpRequest(metodo, endpoint, acao, dados, i) {
 					imagem = "<img src='img/ok.png' alt='" + xmlhttp.responseText + "' style='vertical-align: middle;'>";
 					totalProgresso++;
 					if (acao == "edit") {
+						if (edicaoHoras) {
+							horarios[i].pendente = false;
+							delete failedRequests[i];
+						}
 						dojo.byId("info" + i).innerHTML = dojo.byId("info" + i).innerHTML.replace(/%0A/gi, "");
 						var dicaVenue = atualizarDicaVenue(i);
 						createTooltip("venLnk" + i, dicaVenue);
@@ -713,10 +1158,16 @@ function xmlhttpRequest(metodo, endpoint, acao, dados, i) {
 				}
 			} else {
 				clearTimeout(xmlhttpTimeout);
-				atualizarFalhas(metodo, i, acao, false);
+				if (edicaoHoras) totalTimeout++;
+				atualizarFalhas(metodo, i, acao, !!edicaoHoras);
 				failedRequests[i] = {metodo: metodo, endpoint: endpoint, acao: acao, dados: dados};
 				var errorImg = "<img src='img/erro.png' onclick='retryRequest(" + i + ")' style='cursor: pointer;'";
+				if (!resposta.meta) resposta.meta = {};
 				switch (xmlhttp.status) {
+				case 200:
+					imagem = errorImg + " alt='A API rejeitou a edição de horários'>";
+					dica = "<span style=\"font-size: 12px\">A API rejeitou a edição de horários. Revise e tente novamente.</span>";
+					break;
 				case 400:
 					imagem = errorImg + " alt='Erro 400: Bad Request, Tipo: " + resposta.meta.errorType + ", Detalhe: " + resposta.meta.errorDetail + "'>";
 					dica = "<span style=\"font-size: 12px\">Erro 400: Bad Request, Tipo: " + resposta.meta.errorType + ",<br>Detalhe: " + resposta.meta.errorDetail + "</span>";
@@ -740,6 +1191,10 @@ function xmlhttpRequest(metodo, endpoint, acao, dados, i) {
 				case 409:
 					imagem  = errorImg + " alt='Erro 409: Conflict'>";
 					dica = "<span style=\"font-size: 12px\">Erro 409: Conflict</span>";
+					break;
+				case 429:
+					imagem = errorImg + " alt='Erro 429: limite de requisições'>";
+					dica = "<span style=\"font-size: 12px\">Erro 429: limite de requisições. Tente novamente mais tarde.</span>";
 					break;
 				case 500:
 					imagem = errorImg + " alt='Erro 500: Internal Server Error'>";
@@ -765,8 +1220,14 @@ function xmlhttpRequest(metodo, endpoint, acao, dados, i) {
 	xmlhttp.setRequestHeader("Content-type", "application/x-www-form-urlencoded");
 	xmlhttp.send(dados);
 	var xmlhttpTimeout = setTimeout(function ajaxTimeout() {
+		if (requestSettled) return;
+		requestSettled = true;
 		xmlhttp.abort();
 		debugInfo(metodo + " (" + i + ")" + " abortado!");
+		if (acao === "hours" && callbacks) {
+			callbacks.error("Tempo esgotado ao carregar os horários.");
+			return;
+		}
 		if (i != null) {
 			totalTimeout++;
 			atualizarFalhas(metodo, i, acao, true);
@@ -2140,6 +2601,10 @@ function atualizarTabela(venue, i) {
 	}
 
 	processarRedesVenue(venue, i);
+	if (window.appBootstrap && window.appBootstrap.editHours) {
+		horarios[i] = null;
+		requisicoesHorarios[i] = null;
+	}
 
 	document.forms[i]["name"].value = venue.name;
 	// Update Dijit widget to hide placeholder
@@ -2302,17 +2767,9 @@ function atualizarTabela(venue, i) {
 				}
 				linha += '&&"' + menuUrl + '"';
 				break;
-			//case "hours":
-			//	var hours;
-			//	try {
-			//		(venue.hours) ? hours = "horas existem" : hours = "";
-			//		//(venue.hours) ? hours = venue.hours.timeframes.open.renderedTime : hours = "";
-			//	} catch(e) {
-			//		console.log(e);
-			//	}
-			//	document.forms[i]["hours"].value = hours;
-			//	linha += '&&"' + hours + '"';
-			//	break;
+			case "hours":
+				linha += '&&""';
+				break;
 			default:
 				break;
 			}
@@ -2394,6 +2851,10 @@ function atualizarTabela(venue, i) {
 	// Temporariamente adiciona formato completo se aplicável, senão parcial
 	var estaVenueTemDadosCompletos = (modo == DADOS_COMPLETOS) || (venuesComDadosCompletos.indexOf(i) !== -1);
 	anexarSufixoCsv(i, estaVenueTemDadosCompletos);
+	if (window.appBootstrap && window.appBootstrap.editHours && !carregarHorasDisponiveis(venue, i)) {
+		atualizarTooltipHoras(i);
+		carregarHorarioVenue(i, getOauthToken());
+	}
 
 	// Normaliza CSV apenas uma vez, quando todas venues foram carregadas (Bug #1 e #2)
 	if (totalCarregadas == document.forms.length - totalNaoCarregadas) {
@@ -2553,7 +3014,8 @@ function obterEstadoEdicaoDaNavegacao() {
 		}
 		var estado = JSON.parse(salvo);
 		if (estado.version !== 1 || JSON.stringify(estado.venueIds) !== JSON.stringify(obterIdsDasVenues()) ||
-			estado.editChains !== !!(window.appBootstrap && window.appBootstrap.editChains)) {
+			estado.editChains !== !!(window.appBootstrap && window.appBootstrap.editChains) ||
+			!!estado.editHours !== !!(window.appBootstrap && window.appBootstrap.editHours)) {
 			sessionStorage.removeItem(chaveEstadoEdicao);
 			return null;
 		}
@@ -2573,10 +3035,12 @@ function salvarEstadoEdicao() {
 		version: 1,
 		venueIds: obterIdsDasVenues(),
 		editChains: !!(window.appBootstrap && window.appBootstrap.editChains),
+		editHours: !!(window.appBootstrap && window.appBootstrap.editHours),
 		modo: modo,
 		csv: csv,
 		categorias: categorias,
 		redes: isRedesSelecionada() ? redes : [],
+		horarios: window.appBootstrap && window.appBootstrap.editHours ? horarios : [],
 		venuesComDadosCompletos: venuesComDadosCompletos,
 		linhasEditadas: linhasEditadas,
 		venuellOriginais: venuellOriginais,
@@ -2619,6 +3083,8 @@ function restaurarEstadoEdicao(estado) {
 	if (!redesHabilitadas) removerColunasRedesDoCsv();
 	categorias = estado.categorias || [];
 	redes = redesHabilitadas ? (estado.redes || []).map(function(rede) { return new Rede(obterItensRede(rede)); }) : [];
+	horarios = window.appBootstrap && window.appBootstrap.editHours && estado.editHours ? (estado.horarios || []) : [];
+	requisicoesHorarios = [];
 	venuesComDadosCompletos = estado.venuesComDadosCompletos || [];
 	linhasEditadas = estado.linhasEditadas || [];
 	venuellOriginais = estado.venuellOriginais || [];
@@ -2657,6 +3123,10 @@ function restaurarEstadoEdicao(estado) {
 			renderizarIconeRede(chainIcone, i, chainItems[0] || null, true, chainItems.length ? 1 : 0.4);
 		}
 		dojo.byId("result" + i).innerHTML = row.resultHtml;
+		if (window.appBootstrap && window.appBootstrap.editHours && !horarios[i])
+			carregarHorarioVenue(i, getOauthToken());
+		else if (window.appBootstrap && window.appBootstrap.editHours)
+			atualizarTooltipHoras(i);
 
 		var categoryTarget = dojo.byId("catLnk" + i) ? "catLnk" + i : (dojo.byId("catImg" + i) ? "catImg" + i : null);
 		if (categoryTarget) {
@@ -3051,6 +3521,8 @@ function executarRecarregamento(excluirIndice) {
 	// Remove indicadores visuais apenas das linhas que serão recarregadas
 	for (var idx = 0; idx < venuesParaRecarregar.length; idx++) {
 		var venueIdx = venuesParaRecarregar[idx];
+		horarios[venueIdx] = null;
+		requisicoesHorarios[venueIdx] = null;
 		var linhaElement = dojo.byId("linha" + venueIdx);
 		if (linhaElement) {
 			dojo.removeClass(linhaElement, "edited");
@@ -3202,6 +3674,8 @@ function salvarVenues() {
 				//console.log(elementName + ' ignorado');
 		}
 		var ll = document.forms[i]["venuell"].value;
+		if (horarios[i] && horarios[i].pendente)
+			dados += "&hours=" + encodeURIComponent(horarios[i].valor);
 		if ((ll != null) && (ll != "") && (ll != venuellOriginais[i]))
 			dados += "&venuell=" + encodeURIComponent(ll.replace(/ /g, ""));
 
@@ -3773,6 +4247,13 @@ dojo.addOnLoad(function inicializar() {
 		});
 		subMenu2.addChild(subMenu2ItemChains);
 	}
+	if (window.appBootstrap && window.appBootstrap.editHours) {
+		subMenu2.addChild(new dijit.MenuItem({
+			label: "Horas",
+			id: "menu2ItemHours",
+			onClick: abrirEditorHoras
+		}));
+	}
 	if (document.form1.name.type == "hidden")
 		columnsStartIndex++;
 	//if (document.form1.venuell.type == "hidden")
@@ -3788,6 +4269,10 @@ dojo.addOnLoad(function inicializar() {
 		if (elements[c].type == "text") {
 			elementName = elements[c].name;
 			nomeCampo = elements[c].getAttribute("data-name-ptbr");
+			if (elementName === "hours") {
+				csv[0] = csv[0].concat(elementName);
+				continue;
+			}
 			subMenu2Item = new dijit.MenuItem({
 				label: nomeCampo,
 				id: "menu2Item" + elementName,
@@ -3803,6 +4288,11 @@ dojo.addOnLoad(function inicializar() {
 		} //else
 			//console.info(c, elements[c].name, "ignorado");
 	}
+	dojo.query("input[name=hours]").forEach(function(input, index) {
+		input.addEventListener("input", function() {
+			if (csv[index + 1]) verificarAlteracao(input, index);
+		});
+	});
 	// REMOVIDO: primaryCategoryId, addCategoryIds, removeCategoryIds são adicionados por normalizarCsv()
 	// para evitar duplicação quando modo == DADOS_COMPLETOS
 	select.addOption(options);
@@ -4810,6 +5300,7 @@ function verificarAlteracao(textbox, i) {
 		if (valorOriginal.startsWith('"') && valorOriginal.endsWith('"')) {
 			valorOriginal = valorOriginal.slice(1, -1);
 		}
+		if (textbox.name === "hours") valorOriginal = valorOriginal.replace(/""/g, '"');
 	} else {
 		valorOriginal = valorOriginal || '';
 	}
@@ -4822,7 +5313,22 @@ function verificarAlteracao(textbox, i) {
 
 	if (valorOriginal != textbox.value) {
 		//console.info("changed (" + i + "): " + textbox.name + ", old value: " + valorOriginal + ", new value: " + textbox.value);
-		csv[i + 1][index] = '"' + textbox.value + '"';
+		if (textbox.name === "hours") {
+			requisicoesHorarios[i] = null;
+			var segmentos = [], conhecido = false;
+			try {
+				segmentos = lerTextoHoras(textbox.value);
+				conhecido = true;
+			} catch (error) {
+				debugLog("⚠️ Horários editados não interpretáveis para a modal:", error.message);
+			}
+			horarios[i] = { conhecido: conhecido, segmentos: segmentos, valor: textbox.value, pendente: true,
+				erro: conhecido ? "" : "Horários não interpretáveis; a API avaliará o valor ao salvar." };
+			atualizarCsvHoras(i);
+			atualizarTooltipHoras(i);
+		} else {
+			csv[i + 1][index] = '"' + textbox.value + '"';
+		}
 		dojo.byId("result" + i).innerHTML = "";
 		var linhaElement = dojo.byId("linha" + i);
 		if (linhaElement) dojo.removeClass(linhaElement, "error");

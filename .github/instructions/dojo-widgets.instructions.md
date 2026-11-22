@@ -45,4 +45,4 @@ Use `debug/test_dojo_cdn.php` to validate CDN vs. fallback behavior — never wr
 - Do not use JavaScript to dynamically patch Dojo widget styles at runtime.
 - Do not attempt a CSS/JS hybrid styling system for widgets — inline styles only.
 
-If a new editable field is added, it also needs an entry in `EDITABLE_FIELDS` in `js/4sq.js` — see the `venue-editing-workflow` skill.
+If a new editable field is added, integrate it with selection, loading, saving, and CSV handling in `js/4sq.js` — see the `venue-editing-workflow` skill.

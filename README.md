@@ -26,9 +26,14 @@ A comprehensive collection of **Superuser Tools** for Foursquare venues mass/bul
 - ✏️ Mass editing of almost all venue fields
 - 🏷️ Category management with hierarchical tree and API autocomplete search
 - 🏢 Chain search, assignment, primary selection, and editing
+- 🕒 Bulk opening-hours editing with multiple intervals, overnight hours, and 24/7
 - 🚩 All types of venue flagging
 - 📍 Google Maps integration with location markers
 - 🔍 Advanced search using Foursquare API
+
+Select **Horas** to edit the API-format string directly in each row; a tooltip shows a readable schedule when available. Direct edits are submitted without local validation, so the API determines whether they are accepted. The editor reuses existing structured or safely reconstructible hours and requests `/hours` only when those details are unavailable.
+
+Alternatively, use **Mais > Editar > Horas** for validated bulk edits on selected venues, or all eligible venues if none are selected. It replaces only specified start days and retains other days; overnight intervals belong to their starting day. If existing hours cannot be read safely, full replacement requires confirmation. Paste API segments such as `1,0800,2200;2,0800,2200`, or Portuguese day groups such as `seg–sex 08:00–12:00, 13:00–22:00`. Removing an entire week's hours via the modal remains unavailable until the v2 removal contract is confirmed. Exported CSV includes `hours` when selected; the CSV editor also imports and submits that column without local validation.
 
 ### Current Capabilities (v3.4.0)
 - 🔐 **OAuth2 Authentication** with automatic token refresh

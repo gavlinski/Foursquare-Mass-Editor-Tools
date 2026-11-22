@@ -150,6 +150,7 @@ if (array_key_exists("menu", $file[0])) {
 } else {
 	$hasMenu = false;
 }
+$hasHours = array_key_exists("hours", $file[0]);
 if (array_key_exists("categoryId", $file[0])) {
 	$hasCategoryId = true;
 } else {
@@ -349,6 +350,10 @@ foreach ($file as $f) {
 	if ($hasRemoveVenueChainIds) {
 		$removeVenueChainIds = htmlspecialchars((string) $f['removeVenueChainIds'], ENT_QUOTES, 'UTF-8');
 		echo '<input type="text" dojoType="dijit.form.TextBox" name="removeVenueChainIds" maxlength="75" value="', $removeVenueChainIds, '" placeHolder="Remover Rede(s)" style="width: 14em; margin-left: 5px;" onchange="verificarAlteracao(this, ', $i - 1, ')">', chr(10);
+	}
+	if ($hasHours) {
+		$hours = htmlspecialchars((string) ($f['hours'] ?? ''), ENT_QUOTES, 'UTF-8');
+		echo '<input type="text" dojoType="dijit.form.TextBox" name="hours" value="', $hours, '" placeHolder="Horas" style="flex: 28 1 28em; min-width: 14em; max-width: 48em; margin-left: 5px;" onchange="verificarAlteracao(this, ', $i - 1, ')">', chr(10);
 	}
 
 	echo '<span id="result', $i - 1, '"></span>', chr(10), '</form>', chr(10), '</section>', chr(10);
