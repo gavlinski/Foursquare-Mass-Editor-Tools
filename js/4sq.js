@@ -4247,13 +4247,6 @@ dojo.addOnLoad(function inicializar() {
 		});
 		subMenu2.addChild(subMenu2ItemChains);
 	}
-	if (window.appBootstrap && window.appBootstrap.editHours) {
-		subMenu2.addChild(new dijit.MenuItem({
-			label: "Horas",
-			id: "menu2ItemHours",
-			onClick: abrirEditorHoras
-		}));
-	}
 	if (document.form1.name.type == "hidden")
 		columnsStartIndex++;
 	//if (document.form1.venuell.type == "hidden")
@@ -4287,6 +4280,16 @@ dojo.addOnLoad(function inicializar() {
 			//console.info(c, elementName, nomeCampo, "adicionado");
 		} //else
 			//console.info(c, elements[c].name, "ignorado");
+	}
+	if (window.appBootstrap && window.appBootstrap.editHours) {
+		var itensEdicao = subMenu2.getChildren();
+		if (!itensEdicao.length || !(itensEdicao[itensEdicao.length - 1] instanceof dijit.MenuSeparator))
+			subMenu2.addChild(new dijit.MenuSeparator);
+		subMenu2.addChild(new dijit.MenuItem({
+			label: "Horas",
+			id: "menu2ItemHours",
+			onClick: abrirEditorHoras
+		}));
 	}
 	dojo.query("input[name=hours]").forEach(function(input, index) {
 		input.addEventListener("input", function() {

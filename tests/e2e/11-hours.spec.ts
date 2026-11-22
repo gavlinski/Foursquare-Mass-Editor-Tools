@@ -26,6 +26,7 @@ async function abrirEditor(page: Page, hoursIncompletos = false, options: {
   venues?: Array<Record<string, unknown>>;
   parcial?: boolean;
   respostaHours?: object;
+  campos?: string[];
 } = {}) {
   await page.context().addCookies([{
     name: 'oauth_token', value: 'test-token', domain: 'localhost', path: '/',
@@ -70,8 +71,7 @@ async function abrirEditor(page: Page, hoursIncompletos = false, options: {
   });
   const form = new URLSearchParams();
   form.set('textarea', ids.join('\n'));
-  form.append('campos3[]', 'nome');
-  form.append('campos3[]', 'horas');
+  for (const campo of options.campos ?? ['nome', 'horas']) form.append('campos3[]', campo);
   const response = await page.request.post('/4sqmet/load.php', {
     headers: { 'content-type': 'application/x-www-form-urlencoded' }, data: form.toString()
   });
@@ -103,6 +103,32 @@ async function abrirHoras(page: Page) {
 }
 
 test.describe('Edição de horas', () => {
+  for (const parcial of [false, true]) {
+    for (const outrosCampos of [false, true]) {
+      test(`posiciona Horas por último no modo ${parcial ? 'parcial' : 'completo'} com ${outrosCampos ? 'outros campos' : 'apenas Horas'}`, async ({ page }) => {
+        const venues = ids.map(id => ({
+          id, name: `Local ${id}`, categories: [], location: { lat: -30, lng: -51 },
+          contact: {}, stats: { checkinsCount: 0, usersCount: 0, tipCount: 0 }
+        }));
+        await abrirEditor(page, false, {
+          parcial, venues, campos: outrosCampos ? ['nome', 'menu', 'horas'] : ['horas']
+        });
+        const itens = await page.evaluate(() => {
+          const w = window as Window & { dijit?: {
+            byId(id: string): { popup: { getChildren(): Array<{ id: string; declaredClass: string }> } };
+          } };
+          return w.dijit!.byId('menuEditar').popup.getChildren()
+            .map(item => ({ id: item.id, tipo: item.declaredClass }));
+        });
+        expect(itens.at(-1)?.id).toBe('menu2ItemHours');
+        expect(itens.at(-2)?.tipo).toBe('dijit.MenuSeparator');
+        if (outrosCampos) expect(itens.at(-3)?.id).toBe('menu2Itemmenu');
+        expect(itens.at(-3)?.tipo).not.toBe('dijit.MenuSeparator');
+        await abrirHoras(page);
+      });
+    }
+  }
+
   test('mescla por dia e envia horários específicos sem gravações reais', async ({ page }) => {
     await abrirEditor(page);
     await abrirHoras(page);
