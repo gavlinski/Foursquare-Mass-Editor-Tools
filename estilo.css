@@ -517,7 +517,8 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	user-select: none;
 }
 #catsContainer,
-#chainsContainer {
+#chainsContainer,
+#hoursContainer {
 	display: flex;
 	flex-direction: column;
 	align-items: stretch;
@@ -529,7 +530,8 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	background: #fafafa;
 }
 #catsContainer .categoria,
-#chainsContainer .categoria {
+#chainsContainer .categoria,
+#hoursContainer .categoria {
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -548,7 +550,8 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	text-align: left;
 }
 #catsContainer .categoria:hover,
-#chainsContainer .categoria:hover {
+#chainsContainer .categoria:hover,
+#hoursContainer .categoria:hover {
 	background: #dfe1e4;
 }
 .selected-item-icon {
@@ -609,7 +612,7 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 .selected-item-remove {
 	display: inline-flex;
 	flex: 0 0 16px;
-	align-items: center;
+	align-items: normal;
 	justify-content: center;
 	width: 16px;
 	height: 16px;
@@ -629,10 +632,22 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	color: #b91c1c;
 }
 .category-selection-empty,
-.chain-selection-empty {
+.chain-selection-empty,
+.hours-selection-empty {
 	margin: auto 0;
 	color: #64748b;
 	font-size: 12px;
+}
+#hoursContainer {
+	max-height: 180px;
+	overflow-y: auto;
+	margin-bottom: 10px;
+}
+#hoursContainer .hours-days {
+	flex: 1;
+}
+#hoursContainer .hours-time {
+	margin-left: auto;
 }
 #treeContainer {
 	clear: both;

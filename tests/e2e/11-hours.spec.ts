@@ -4,8 +4,9 @@ declare global {
   interface Window {
     dijit?: unknown;
     horarios: Array<{
+      estado?: string;
       conhecido: boolean;
-      segmentos: Array<{ dia: number; inicio: string; fim: string }>;
+      segmentos: Array<{ dia: number; inicio: string; fim: string; label?: string }>;
       valor: string;
       pendente: boolean;
     } | null>;
@@ -94,15 +95,368 @@ async function abrirEditor(page: Page, hoursIncompletos = false, options: {
   }), { timeout: 30_000 }).toBe(ids.length);
 }
 
-async function abrirHoras(page: Page) {
+async function abrirHoras(page: Page, antiga = true) {
   await page.getByRole('button', { name: 'Mais' }).click();
   await page.getByRole('menuitem', { name: 'Editar' }).hover();
   await page.getByRole('menuitem', { name: 'Horas' }).click();
   await expect(page.locator('#dlg_hours')).toBeVisible();
-  await expect(page.locator('#hoursStatus')).toContainText('Configure os dias', { timeout: 15_000 });
+  await expect(page.locator('#hoursStatus')).toContainText(/Configure os dias|Alguns horários/, { timeout: 15_000 });
+  if (antiga) await page.getByRole('tab', { name: 'Antiga' }).click();
 }
 
 test.describe('Edição de horas', () => {
+  test('oferece sugestões ao focar ou apagar horas e envia o formato escolhido', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    const campo = page.locator('input[name=hours]').first();
+    const menu = page.locator('#hoursSuggestions');
+    await expect(campo).toBeEnabled();
+    await campo.click();
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('button')).toHaveCount(3);
+    await expect(menu).toContainText('Seg–Sex: 08:00–18:00');
+    await expect(menu).toContainText('Dom: 12:00–21:00, Lojas: 14:00–20:00');
+    const opcoes = [
+      { nome: 'Horário comercial', valor: [1, 2, 3, 4, 5].map(dia => `${dia},0800,1800`).join(';') },
+      { nome: 'Horário administrativo', valor: [1, 2, 3, 4, 5].flatMap(dia => [
+        `${dia},0900,1200`, `${dia},1300,1700`
+      ]).concat('6,0900,1300').join(';') },
+      { nome: 'Shopping Centers', valor: [1, 2, 3, 4, 5, 6].map(dia => `${dia},1000,2200`)
+        .concat('7,1200,2100', '7,1400,2000,Lojas').join(';') }
+    ];
+    for (const opcao of opcoes) {
+      await menu.getByRole('button', { name: new RegExp(opcao.nome) }).click();
+      await expect(campo).toHaveValue(opcao.valor);
+      await expect(menu).toBeHidden();
+      await campo.blur();
+      await campo.click();
+      await expect(menu).toBeHidden();
+      if (opcao !== opcoes[opcoes.length - 1]) {
+        await campo.fill('');
+        await expect(menu).toBeVisible();
+      }
+    }
+    expect(await page.evaluate(() => window.csv[1][window.csv[0].indexOf('hours')]))
+      .toBe(`"${opcoes[2].valor}"`);
+    const payloads: string[] = [];
+    await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
+      payloads.push(route.request().postData() || '');
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        meta: { code: 200 }, response: { woes: [] }
+      } });
+    });
+    await page.evaluate(() => window.salvarVenues());
+    await expect.poll(() => payloads.length).toBe(1);
+    expect(new URLSearchParams(payloads[0]).get('hours')).toBe(opcoes[2].valor);
+  });
+
+  test('posiciona as sugestões junto ao campo e dentro da viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    const campo = page.locator('input[name=hours]').first();
+    const menu = page.locator('#hoursSuggestions');
+    await campo.click();
+    await expect(menu).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const ultimaLinha = menu.getByText('Dom: 12:00–21:00, Lojas: 14:00–20:00', { exact: true });
+    expect(await ultimaLinha.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length;
+    })).toBe(1);
+    const posicao = await page.evaluate(() => {
+      const input = document.querySelector<HTMLInputElement>('input[name=hours]')!;
+      const menu = document.getElementById('hoursSuggestions')!;
+      const inputRect = input.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const largura = Math.min(250, window.innerWidth - 16);
+      return {
+        left: menuRect.left,
+        width: menuRect.width,
+        right: menuRect.right,
+        expectedLeft: Math.max(8, Math.min(inputRect.left, window.innerWidth - largura - 8))
+      };
+    });
+    expect(posicao.width).toBeLessThanOrEqual(250);
+    expect(posicao.left).toBeCloseTo(posicao.expectedLeft, 0);
+    expect(posicao.left).toBeGreaterThanOrEqual(8);
+    expect(posicao.right).toBeLessThanOrEqual(367);
+  });
+
+  test('Esc fecha as sugestões e permite reabri-las ao focar novamente', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    const campo = page.locator('input[name=hours]').first();
+    const menu = page.locator('#hoursSuggestions');
+    await expect(campo).toBeEnabled();
+    await campo.click();
+    await expect(menu).toBeVisible();
+    await campo.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(campo).toBeFocused();
+    await campo.blur();
+    await campo.focus();
+    await expect(menu).toBeVisible();
+    await menu.getByRole('button', { name: /Horário comercial/ }).focus();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(campo).toBeFocused();
+  });
+
+  test('Esc fecha resultado de categoria antes de fechar a modal', async ({ page }) => {
+    await abrirEditor(page);
+    await page.route('https://api.foursquare.com/v2/search/autocomplete**', route => route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { meta: { code: 200 }, response: { groups: [{
+        type: 'categories', items: [{ id: 'test-category', name: 'Categoria teste' }]
+      }] } }
+    }));
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { onClick(): void } } };
+      w.dijit.byId('menu2ItemCategories').onClick();
+    });
+    const input = page.locator('#categorySearchInput');
+    await input.fill('categoria');
+    await expect(page.locator('#categorySearchResults')).toBeVisible();
+    await input.press('Escape');
+    await expect(page.locator('#categorySearchResults')).toBeHidden();
+    await expect(page.locator('#dlg_cats')).toBeVisible();
+    await input.press('Escape');
+    await expect(page.locator('#dlg_cats')).toBeHidden();
+  });
+
+  test('Esc fecha o autocomplete Dentro na lista sem alterar o texto', async ({ page }) => {
+    await abrirEditor(page, false, { campos: ['nome', 'horas', 'dentro'] });
+    await page.route('https://api.foursquare.com/v2/search/autocomplete**', route => route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { meta: { code: 200 }, response: { groups: [{
+        type: 'unified', items: [{ type: 'minivenue', object: {
+          id: '5a177d2ce1f0aa75261b40b6', name: 'Shopping teste', location: {}
+        } }]
+      }] } }
+    }));
+    const input = page.locator('input[name=parentId]').first();
+    await input.fill('shopping');
+    await expect(page.locator('#parentSearchResults')).toBeVisible();
+    await input.press('Escape');
+    await expect(page.locator('#parentSearchResults')).toBeHidden();
+    await expect(input).toHaveValue('shopping');
+  });
+
+  test('Esc fecha o autocomplete de local pai na tela principal', async ({ page }) => {
+    await abrirEditor(page);
+    await page.route('https://api.foursquare.com/v2/search/autocomplete**', route => route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { meta: { code: 200 }, response: { groups: [{
+        type: 'unified', items: [{ type: 'minivenue', object: {
+          id: '5a177d2ce1f0aa75261b40b6', name: 'Shopping teste', location: {}
+        } }]
+      }] } }
+    }));
+    await page.goto('/4sqmet/main.php');
+    await page.waitForFunction(() => {
+      const w = window as Window & { dijit?: { byId(id: string): unknown } };
+      return Boolean(w.dijit?.byId('paneDentro'));
+    });
+    await page.evaluate(() => {
+      const w = window as Window & {
+        dijit: { byId(id: string): { selectChild(child: unknown, animate: boolean): void } };
+      };
+      w.dijit.byId('accordion').selectChild(w.dijit.byId('paneDentro'), false);
+    });
+    await page.locator('#ll5').fill('-29.91,-51.16');
+    const input = page.locator('#parentSearchMain');
+    await input.fill('shopping');
+    await expect(page.locator('#parentSearchMainResults')).toBeVisible();
+    await input.press('Escape');
+    await expect(page.locator('#parentSearchMainResults')).toBeHidden();
+    await expect(input).toHaveValue('shopping');
+  });
+
+  test('mostra horários comuns, remove um grupo e preserva os outros intervalos', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: { timeframes: [{
+      days: [1, 2, 3, 4, 5, 6], open: [
+        { start: '0800', end: '1200' }, { start: '1300', end: '2200' }
+      ], segments: []
+    }] } } });
+    await abrirHoras(page, false);
+    const lista = page.locator('#hoursContainer');
+    await expect(lista.locator('.categoria')).toHaveCount(2);
+    await expect(lista).toContainText('seg–sáb');
+    await lista.getByRole('button', { name: 'Remover seg–sáb 08:00–12:00' }).click();
+    await expect(lista.locator('.categoria')).toHaveCount(1);
+    await page.getByRole('tab', { name: 'Antiga' }).click();
+    await expect(page.locator('#hoursIntervals li')).toHaveCount(6);
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    const valores = await page.evaluate(() => window.horarios.map(h => h?.valor));
+    const esperado = [1, 2, 3, 4, 5, 6].map(dia => `${dia},1300,2200`).join(';');
+    expect(valores).toEqual([esperado, esperado]);
+    await expect(page.locator('input[name=hours]').first()).toHaveValue(esperado);
+  });
+
+  test('mantém lista e abas acessíveis em tela estreita', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await abrirEditor(page, false, { respostaHours: { hours: { timeframes: [{
+      days: [1, 2, 3, 4, 5, 6], open: [{ start: '0800', end: '2200' }], segments: []
+    }] } } });
+    await abrirHoras(page, false);
+    const dialog = page.getByRole('dialog', { name: 'Horas' });
+    const bounds = await dialog.boundingBox();
+    const lista = await page.locator('#hoursContainer').boundingBox();
+    const abas = await page.getByRole('tab', { name: 'Editar' }).boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(lista).not.toBeNull();
+    expect(abas).not.toBeNull();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(375);
+    expect(lista!.y + lista!.height).toBeLessThanOrEqual(abas!.y);
+    await page.locator('#hoursContainer').getByRole('button', { name: 'Remover seg–sáb 08:00–22:00' }).focus();
+    await expect(page.locator('#hoursContainer').getByRole('button', { name: 'Remover seg–sáb 08:00–22:00' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#hoursContainer')).toContainText('Nenhum horário comum');
+  });
+
+  test('sincroniza abas e mantém alterações ao trocar o escopo', async ({ page }) => {
+    await abrirEditor(page);
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('checked', true);
+    });
+    await abrirHoras(page, false);
+    const lista = page.locator('#hoursContainer');
+    await expect(lista).toContainText('seg–sáb');
+    const aplicarTodos = page.getByLabel('Aplicar horário(s) a todos os locais');
+    await expect(aplicarTodos).not.toBeChecked();
+    await aplicarTodos.check();
+    await expect(page.locator('#hoursStatus')).toContainText('Configure os dias');
+    await expect(lista).toContainText('Nenhum horário comum');
+    await page.locator('input[name=hoursEditDay][value="2"]').check();
+    await page.locator('#hoursEditStart').fill('09:00');
+    await page.locator('#hoursEditEnd').fill('17:00');
+    await page.getByRole('button', { name: 'Adicionar', exact: true }).filter({ visible: true }).click();
+    await expect(lista).toContainText('ter');
+    await expect(lista).toContainText('09:00–17:00');
+    await page.getByRole('tab', { name: 'Antiga' }).click();
+    await expect(page.locator('#hoursIntervals')).toContainText('ter: 09:00–17:00');
+    await page.getByRole('tab', { name: 'Colar' }).click();
+    await page.locator('#hoursPasteNew').fill('qua 10:00–18:00');
+    await page.getByRole('button', { name: 'Importar horários' }).filter({ visible: true }).click();
+    await expect(lista).toContainText('qua');
+    await expect(lista).toContainText('10:00–18:00');
+    await aplicarTodos.uncheck();
+    await expect(page.locator('#hoursStatus')).toContainText('Configure os dias');
+    await expect(lista).toContainText('10:00–18:00');
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    const valores = await page.evaluate(() => window.horarios.map(h => h?.valor));
+    expect(valores[0]).toContain('3,1000,1800');
+    expect(valores[1]).toBe('1,0800,+0230;7,0800,+0230');
+  });
+
+  test('sem seleção, exige marcar aplicar a todos e não modifica ao cancelar', async ({ page }) => {
+    await abrirEditor(page);
+    await abrirHoras(page, false);
+    const aplicarTodos = page.getByLabel('Aplicar horário(s) a todos os locais');
+    await expect(aplicarTodos).toBeChecked();
+    await aplicarTodos.uncheck();
+    await expect(page.locator('#hoursStatus')).toContainText('Selecione locais');
+    await expect(page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true })).toBeDisabled();
+    await page.getByRole('button', { name: '24/7' }).filter({ visible: true }).click();
+    await page.getByRole('dialog', { name: 'Horas' }).getByLabel('Cancelar').last().click();
+    expect(await page.evaluate(() => window.linhasEditadas)).toEqual([]);
+  });
+
+  test('checkbox marcada inclui locais não selecionados, mas exclui linhas desabilitadas', async ({ page }) => {
+    await abrirEditor(page);
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('checked', true);
+    });
+    await abrirHoras(page, false);
+    await page.getByLabel('Aplicar horário(s) a todos os locais').check();
+    await expect(page.locator('#hoursStatus')).toContainText('Configure os dias');
+    await page.getByRole('button', { name: '24/7' }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    expect(await page.evaluate(() => window.linhasEditadas)).toEqual([0, 1]);
+
+    await abrirHoras(page, false);
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao1').set('disabled', true);
+    });
+    await page.getByLabel('Aplicar horário(s) a todos os locais').check();
+    await expect(page.locator('#hoursStatus')).toContainText('Configure os dias');
+    await page.getByRole('button', { name: 'Fechado nos dias selecionados' }).filter({ visible: true }).click();
+    await expect(page.locator('#hoursStatus')).toContainText('Selecione os dias');
+    await page.locator('input[name=hoursEditDay][value="2"]').check();
+    await page.getByRole('button', { name: 'Fechado nos dias selecionados' }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    const valores = await page.evaluate(() => window.horarios.map(h => h?.valor));
+    expect(valores[0]).not.toContain('2,0000,2400');
+    expect(valores[1]).toContain('2,0000,2400');
+  });
+
+  test('aguarda horários ao ampliar escopo sem perder a proposta', async ({ page }) => {
+    await abrirEditor(page);
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('checked', true);
+      window.horarios[1] = null;
+    });
+    let liberar = () => {};
+    const espera = new Promise<void>(resolve => { liberar = resolve; });
+    let chamada = false;
+    await page.route('https://api.foursquare.com/v2/**/hours**', async route => {
+      chamada = true;
+      await espera;
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        meta: { code: 200 }, response: { hours: { timeframes: [{
+          days: [1], open: [{ start: '0800', end: '2200' }], segments: []
+        }] } }
+      } });
+    });
+    await abrirHoras(page, false);
+    await page.getByRole('button', { name: '24/7' }).filter({ visible: true }).click();
+    await page.getByLabel('Aplicar horário(s) a todos os locais').check();
+    await expect.poll(() => chamada).toBe(true);
+    await expect(page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true })).toBeDisabled();
+    await expect(page.locator('#hoursContainer')).toContainText('24 horas');
+    liberar();
+    await expect(page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    expect(await page.evaluate(() => window.linhasEditadas)).toEqual([0, 1]);
+  });
+
+  test('ao ampliar escopo, remoção preserva horários distintos dos demais locais', async ({ page }) => {
+    await abrirEditor(page);
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('checked', true);
+    });
+    await abrirHoras(page, false);
+    await page.locator('#hoursContainer').getByRole('button', { name: 'Remover seg–sáb 08:00–22:00' }).click();
+    await page.getByLabel('Aplicar horário(s) a todos os locais').check();
+    await expect(page.locator('#hoursStatus')).toContainText('Configure os dias');
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    expect(await page.evaluate(() => window.horarios.map(h => h?.valor))).toEqual([
+      ':', '1,0800,+0230;7,0800,+0230'
+    ]);
+    expect(await page.evaluate(() => window.linhasEditadas)).toEqual([0]);
+    await page.getByRole('tab', { name: 'Colar' }).click();
+    await page.locator('#hoursPasteNew').fill('dom 10:00–12:00');
+    await page.getByRole('button', { name: 'Importar horários' }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    const valores = await page.evaluate(() => window.horarios.map(h => h?.valor));
+    expect(valores).toEqual(['7,1000,1200', '1,0800,+0230;7,1000,1200']);
+    const corpos: string[] = [];
+    await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
+      corpos.push(route.request().postData() || '');
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        meta: { code: 200 }, response: { woes: [] }
+      } });
+    });
+    await page.evaluate(() => window.salvarVenues());
+    await expect.poll(() => corpos.length).toBe(2);
+    expect(corpos.map(body => new URLSearchParams(body).get('hours')).sort()).toEqual([...valores].sort());
+  });
+
   for (const parcial of [false, true]) {
     for (const outrosCampos of [false, true]) {
       test(`posiciona Horas por último no modo ${parcial ? 'parcial' : 'completo'} com ${outrosCampos ? 'outros campos' : 'apenas Horas'}`, async ({ page }) => {
@@ -205,6 +559,7 @@ test.describe('Edição de horas', () => {
       w.dijit.byId('menu2ItemHours').onClick();
     });
     await expect(page.locator('#hoursStatus')).toContainText('confirmação');
+    await page.getByRole('tab', { name: 'Antiga' }).click();
     await page.locator('#hoursPaste').fill('seg 08:00–22:00');
     await page.getByRole('button', { name: 'Importar horários' }).click();
     page.once('dialog', dialog => dialog.dismiss());
@@ -218,6 +573,60 @@ test.describe('Edição de horas', () => {
     );
     expect(values[1]).toBe('1,0800,2200');
     expect(values[0]).toContain('6,0800,2200');
+  });
+
+  for (const quantidade of [1, 2]) {
+    test(`não pede confirmação para ${quantidade} campo(s) de horas limpo(s)`, async ({ page }) => {
+      await abrirEditor(page);
+      for (let i = 0; i < quantidade; i++) {
+        const campo = page.locator('input[name=hours]').nth(i);
+        await campo.fill('');
+        await campo.press('Tab');
+      }
+      if (quantidade === 1) {
+        await page.evaluate(() => {
+          const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+          w.dijit.byId('selecao0').set('checked', true);
+        });
+      }
+      let avisos = 0;
+      page.on('dialog', async dialog => { avisos++; await dialog.dismiss(); });
+      await abrirHoras(page);
+      await expect(page.locator('#hoursStatus')).toContainText('Configure os dias');
+      await page.locator('#hoursPaste').fill('seg 09:00–17:00');
+      await page.getByRole('button', { name: 'Importar horários' }).click();
+      await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+      await expect(page.locator('#dlg_hours')).toBeHidden();
+      expect(avisos).toBe(0);
+      for (let i = 0; i < quantidade; i++)
+        await expect(page.locator('input[name=hours]').nth(i)).toHaveValue('1,0900,1700');
+    });
+  }
+
+  test('avisa apenas sobre o campo não interpretável quando outro foi limpo', async ({ page }) => {
+    await abrirEditor(page);
+    await page.locator('input[name=hours]').nth(0).fill('');
+    await page.locator('input[name=hours]').nth(0).press('Tab');
+    await page.locator('input[name=hours]').nth(1).fill('inválido');
+    await page.locator('input[name=hours]').nth(1).press('Tab');
+    await abrirHoras(page);
+    await page.locator('#hoursPaste').fill('seg 09:00–17:00');
+    await page.getByRole('button', { name: 'Importar horários' }).click();
+    let mensagem = '';
+    page.once('dialog', async dialog => { mensagem = dialog.message(); await dialog.dismiss(); });
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    expect(mensagem).toContain(ids[1]);
+    expect(mensagem).not.toContain(ids[0]);
+    await expect(page.locator('#dlg_hours')).toBeVisible();
+  });
+
+  test('modal informa duração inválida acima de 24 horas sem alterar a proposta', async ({ page }) => {
+    await abrirEditor(page);
+    await abrirHoras(page);
+    await page.locator('#hoursPaste').fill('1,0000,+0001');
+    await page.getByRole('button', { name: 'Importar horários' }).click();
+    await expect(page.locator('#hoursStatus')).toContainText('duração de até 24 horas');
+    await expect(page.locator('#hoursIntervals')).not.toContainText('00:00–00:01');
   });
 
   test('mantém a edição pendente após rejeição da API', async ({ page }) => {
@@ -288,8 +697,17 @@ test.describe('Edição de horas', () => {
   test('envia valor vazio editado diretamente para a API decidir', async ({ page }) => {
     await abrirEditor(page);
     const campo = page.locator('input[name=hours]').first();
+    await campo.fill('inválido');
+    await campo.press('Tab');
+    await campo.hover();
+    await expect(page.locator('.dijitTooltipContainer').filter({ visible: true }))
+      .toContainText('Horários não interpretáveis; a API avaliará o valor ao salvar.');
     await campo.fill('');
     await campo.press('Tab');
+    await campo.hover();
+    await expect.poll(() => campo.evaluate(input => Boolean(document.getElementById('tt_' + input.id)))).toBe(false);
+    await expect(page.locator('.dijitTooltipContainer').filter({ visible: true, hasText: 'Horários não interpretáveis' }))
+      .toHaveCount(0);
     let payload: string | null = null;
     await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
       payload = route.request().postData();
@@ -380,14 +798,35 @@ test.describe('Edição de horas', () => {
       expect(requisitados).toEqual([`/v2/venues/${ids[1]}/hours`]);
       await expect(page.locator('input[name=hours]').first()).toHaveValue('1,2200,+0230');
     });
-  test('impede remover a semana inteira enquanto o contrato v2 não é conhecido', async ({ page }) => {
+  test('remove todos os horários existentes usando o valor de remoção confirmado pela API', async ({ page }) => {
     await abrirEditor(page);
     await abrirHoras(page);
     for (let dia = 1; dia <= 7; dia++) await page.locator(`input[name=hoursDay][value="${dia}"]`).check();
     await page.getByRole('button', { name: 'Fechado nos dias selecionados' }).click();
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
-    await expect(page.locator('#hoursStatus')).toContainText('Não é possível remover todos');
-    expect(await page.evaluate(() => (window as Window & { linhasEditadas: number[] }).linhasEditadas)).toEqual([]);
+    expect(await page.evaluate(() => window.horarios.map(h => h?.valor))).toEqual([':', ':']);
+    expect(await page.evaluate(() => window.linhasEditadas)).toEqual([0, 1]);
+    let payloads: string[] = [];
+    await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
+      payloads.push(route.request().postData() || '');
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        meta: { code: 200 }, response: { woes: [] }
+      } });
+    });
+    await page.evaluate(() => window.salvarVenues());
+    await expect.poll(() => payloads.length).toBe(2);
+    expect(payloads.map(payload => new URLSearchParams(payload).get('hours'))).toEqual([':', ':']);
+  });
+
+  test('permite importar o valor explícito de remoção na modal', async ({ page }) => {
+    await abrirEditor(page);
+    await abrirHoras(page, false);
+    await page.getByRole('tab', { name: 'Colar' }).click();
+    await page.locator('#hoursPasteNew').fill(':');
+    await page.getByRole('button', { name: 'Importar horários' }).filter({ visible: true }).click();
+    await expect(page.locator('#hoursContainer')).toContainText('Nenhum horário comum ou configurado');
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    expect(await page.evaluate(() => window.horarios.map(h => h?.valor))).toEqual([':', ':']);
   });
 
   test('retry de rejeição reaproveita a edição pendente', async ({ page }) => {
@@ -632,11 +1071,218 @@ test.describe('Edição de horas', () => {
       days: [1, 2], open: [{ start: '2200', end: '+0230' }], segments: [{ label: 'especial' }]
     }] } } });
     const campo = page.locator('input[name=hours]').first();
-    await expect(campo).toHaveValue('');
+    await expect(campo).toHaveValue('1,2200,+0230;2,2200,+0230');
     await campo.hover();
     const tooltip = page.locator('.dijitTooltipContainer').filter({ visible: true });
-    await expect(tooltip).toContainText('seg, ter: 22:00–02:30 (dia seguinte)');
-    await expect(tooltip).toContainText('detalhes adicionais não interpretados');
+    await expect(tooltip).toContainText('Seg–Ter: 22:00–02:30 (dia seguinte)');
+    await expect(tooltip).toContainText('especial');
+  });
+
+  test('mostra o horário de 24 horas como período contínuo', async ({ page }) => {
+    const requisitados: string[] = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.hostname === 'api.foursquare.com' && url.pathname.endsWith('/hours')) requisitados.push(url.pathname);
+    });
+    await abrirEditor(page, false, { respostaHours: { hours: { timeframes: [{
+      days: [1, 2, 3, 4, 5, 6, 7], open: [{ renderedTime: '00:00–00:00' }], segments: []
+    }] } } });
+    expect(requisitados).toHaveLength(2);
+    await expect(page.locator('input[name=hours]').first()).toHaveValue(
+      [1, 2, 3, 4, 5, 6, 7].map(dia => `${dia},0000,2400`).join(';')
+    );
+    await page.locator('input[name=hours]').first().hover();
+    await expect(page.locator('.dijitTooltipContainer').filter({ visible: true })).toContainText('Seg–Dom: 24 horas');
+  });
+
+  test('mostra as três representações de 24 horas sem modificar os valores da API', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: { timeframes: [
+      { days: [1, 3], open: [{ start: '0000', end: '+0000' }], segments: [] },
+      { days: [2], open: [{ start: '0000', end: '2359' }], segments: [] },
+      { days: [4], open: [{ start: '0000', end: '2400' }], segments: [] }
+    ] } } });
+    const campo = page.locator('input[name=hours]').first();
+    const valor = '1,0000,+0000;2,0000,2359;3,0000,+0000;4,0000,2400';
+    await expect(campo).toHaveValue(valor);
+    await campo.hover();
+    await expect(page.locator('.dijitTooltipContainer').filter({ visible: true })).toContainText('Seg–Qui: 24 horas');
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('checked', true);
+    });
+    await abrirHoras(page);
+    await expect(page.locator('#hoursIntervals li')).toHaveCount(4);
+    await expect(page.locator('#hoursIntervals li').filter({ hasText: '24 horas' })).toHaveCount(4);
+    await page.locator('#hoursPaste').fill('sex 09:00–17:00');
+    await page.getByRole('button', { name: 'Importar horários' }).click();
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await expect(campo).toHaveValue(valor + ';5,0900,1700');
+    let payload: string | null = null;
+    await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
+      payload = route.request().postData();
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        meta: { code: 200 }, response: { woes: [] }
+      } });
+    });
+    await page.evaluate(() => window.salvarVenues());
+    await expect.poll(() => payload).not.toBeNull();
+    expect(new URLSearchParams(payload || '').get('hours')).toBe(valor + ';5,0900,1700');
+  });
+
+  test('exibe a grade base e o rótulo Lojas para horários com segmentos especiais e permite salvar', async ({ page }) => {
+    const requisitados: string[] = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.hostname === 'api.foursquare.com' && url.pathname.endsWith('/hours')) requisitados.push(url.pathname);
+    });
+    const respostaHours = { hours: { timeframes: [
+      { days: [1, 2, 3, 4, 5, 6], open: [{ renderedTime: '11:00–23:00' }], segments: [] },
+      { days: [7], open: [{ renderedTime: '11:00–21:00' }], segments: [{
+        start: '1400', end: '2000', label: 'Lojas'
+      }] }
+    ] } };
+    await abrirEditor(page, false, { respostaHours });
+    expect(requisitados).toHaveLength(2);
+    const campo = page.locator('input[name=hours]').first();
+    await expect(campo).toHaveValue(
+      '1,1100,2300;2,1100,2300;3,1100,2300;4,1100,2300;5,1100,2300;6,1100,2300;7,1100,2100;7,1400,2000,Lojas'
+    );
+    await campo.hover();
+    const tooltip = page.locator('.dijitTooltipContainer').filter({ visible: true });
+    await expect(tooltip).toContainText('Dom: 11:00–21:00');
+    await expect(tooltip).toContainText('Lojas: 14:00–20:00');
+    const proposta = '1,1000,2200;2,1000,2200;3,1100,2300;4,1100,2300;5,1100,2300;6,1100,2300;7,1100,2100;7,1400,2000,Lojas';
+    await campo.fill(proposta);
+    await campo.press('Tab');
+    let payload = '';
+    await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
+      payload = route.request().postData() || '';
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        meta: { code: 200 }, response: { woes: [] }
+      } });
+    });
+    await page.evaluate(() => window.salvarVenues());
+    await expect.poll(() => payload).not.toBe('');
+    expect(new URLSearchParams(payload).get('hours')).toBe(proposta);
+  });
+
+  test('a modal preserva e envia o rótulo existente ao substituir horários do mesmo dia', async ({ page }) => {
+    const respostaHours = { hours: { timeframes: [
+      { days: [1, 2, 3, 4, 5, 6], open: [{ start: '1100', end: '2300' }], segments: [] },
+      { days: [7], open: [{ start: '1100', end: '2100' }], segments: [{
+        start: '1400', end: '2000', label: 'Lojas'
+      }] }
+    ] } };
+    await abrirEditor(page, false, { respostaHours });
+    await abrirHoras(page, false);
+    await expect(page.locator('#hoursContainer')).toContainText('Lojas: 14:00–20:00');
+    await page.locator('input[name=hoursEditDay][value="7"]').check();
+    await page.locator('#hoursEditStart').fill('12:00');
+    await page.locator('#hoursEditEnd').fill('18:00');
+    await page.getByRole('button', { name: 'Adicionar', exact: true }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+
+    const esperado = '1,1100,2300;2,1100,2300;3,1100,2300;4,1100,2300;5,1100,2300;6,1100,2300;7,1200,1800;7,1400,2000,Lojas';
+    const valores = await page.evaluate(() => window.horarios.map(h => h?.valor));
+    expect(valores).toEqual([esperado, esperado]);
+
+    const payloads: string[] = [];
+    await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
+      payloads.push(route.request().postData() || '');
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        meta: { code: 200 }, response: { woes: [] }
+      } });
+    });
+    await page.evaluate(() => window.salvarVenues());
+    await expect.poll(() => payloads.length).toBe(2);
+    expect(payloads.map(payload => new URLSearchParams(payload).get('hours'))).toEqual([esperado, esperado]);
+  });
+
+  for (const parcial of [false, true]) {
+    test(`reconhece que não há horários nos dados ${parcial ? 'parciais' : 'completos'} sem pedir confirmação`, async ({ page }) => {
+      const requisitados: string[] = [];
+      page.on('request', request => {
+        const url = new URL(request.url());
+        if (url.hostname === 'api.foursquare.com' && url.pathname.endsWith('/hours')) requisitados.push(url.pathname);
+      });
+      const venues = ids.map(id => ({
+        id, name: `Local ${id}`, categories: [], location: { lat: -30, lng: -51 },
+        contact: {}, stats: { checkinsCount: 0, usersCount: 0, tipCount: 0 }, hours: {}
+      }));
+      await abrirEditor(page, false, { venues, parcial });
+      expect(requisitados).toEqual([]);
+      expect(await page.evaluate(() => window.horarios.map(h => h?.estado))).toEqual(['sem-horarios', 'sem-horarios']);
+      const campo = page.locator('input[name=hours]').first();
+      await expect(campo).toHaveValue('');
+      await campo.hover();
+      await expect(page.locator('.dijitTooltipContainer').filter({ visible: true }))
+        .toContainText('Nenhum horário cadastrado');
+
+      let confirmacoes = 0;
+      page.on('dialog', async dialog => { confirmacoes++; await dialog.accept(); });
+      await abrirHoras(page, false);
+      await page.locator('input[name=hoursEditDay][value="1"]').check();
+      await page.locator('#hoursEditStart').fill('09:00');
+      await page.locator('#hoursEditEnd').fill('17:00');
+      await page.getByRole('button', { name: 'Adicionar', exact: true }).filter({ visible: true }).click();
+      await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+      expect(confirmacoes).toBe(0);
+      expect(await page.evaluate(() => window.horarios.map(h => h?.valor))).toEqual([
+        '1,0900,1700', '1,0900,1700'
+      ]);
+    });
+  }
+
+  test('trata hours vazio no endpoint como ausência confirmada de horários', async ({ page }) => {
+    const requisitados: string[] = [];
+    page.on('request', request => {
+      const url = new URL(request.url());
+      if (url.hostname === 'api.foursquare.com' && url.pathname.endsWith('/hours')) requisitados.push(url.pathname);
+    });
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    expect(requisitados).toEqual(ids.map(id => `/v2/venues/${id}/hours`));
+    expect(await page.evaluate(() => window.horarios.map(h => h?.estado))).toEqual(['sem-horarios', 'sem-horarios']);
+    expect(await page.evaluate(() => window.horarios.map(h => h?.valor))).toEqual(['', '']);
+  });
+
+  test('avisa em singular quando o horário existente do único local é ilegível', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: { timeframes: [{
+      days: [1], open: [{ start: 'bad', end: 'value' }], segments: []
+    }] } } });
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('checked', true);
+    });
+    await abrirHoras(page, false);
+    await page.locator('input[name=hoursEditDay][value="2"]').check();
+    await page.locator('#hoursEditStart').fill('09:00');
+    await page.locator('#hoursEditEnd').fill('17:00');
+    await page.getByRole('button', { name: 'Adicionar', exact: true }).filter({ visible: true }).click();
+    let mensagem = '';
+    page.once('dialog', async dialog => { mensagem = dialog.message(); await dialog.dismiss(); });
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    expect(mensagem).toContain(`Os horários existentes do local ${ids[0]} não puderam ser lidos.`);
+    expect(mensagem).not.toContain('dos locais');
+    await expect(page.locator('#dlg_hours')).toBeVisible();
+  });
+
+  test('mantém estado desconhecido se o endpoint não retornar o campo hours', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: {} });
+    expect(await page.evaluate(() => window.horarios.map(h => h?.estado))).toEqual(['desconhecido', 'desconhecido']);
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('checked', true);
+    });
+    await abrirHoras(page, false);
+    await page.locator('input[name=hoursEditDay][value="2"]').check();
+    await page.locator('#hoursEditStart').fill('09:00');
+    await page.locator('#hoursEditEnd').fill('17:00');
+    await page.getByRole('button', { name: 'Adicionar', exact: true }).filter({ visible: true }).click();
+    let mensagem = '';
+    page.once('dialog', async dialog => { mensagem = dialog.message(); await dialog.dismiss(); });
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    expect(mensagem).toContain(`Os horários do local ${ids[0]} não foram retornados.`);
+    await expect(page.locator('#dlg_hours')).toBeVisible();
   });
 
   test('seleciona Horas no fluxo de URL direta', async ({ page }) => {

@@ -415,9 +415,9 @@ foreach ($file as $f) {
 </div>
 <div id="fixedtray-slot">
 	<div id="fixedtray">
-        <button id="saveButton" dojoType="dijit.form.Button" type="submit" name="saveButton" onclick="javascript:showDialogComment(this.name)" style="display: inline-block; padding-right: 3px;" disabled>Salvar</button>
-        <button id="reloadButton" dojoType="dijit.form.Button" type="button" onclick="recarregarDadosVenues()" name="reloadButton" style="display: inline-block; padding-right: 3px;" disabled>Recarregar</button>
-        <button id="backButton" dojoType="dijit.form.Button" type="button" onclick="location.href='main.php'" name="backButton" style="display: inline-block; padding-right: 3px;">Voltar</button>
+        <button id="saveButton" dojoType="dijit.form.Button" type="submit" name="saveButton" onclick="javascript:showDialogComment(this.name)" style="display: inline-block;" disabled>Salvar</button>
+        <button id="reloadButton" dojoType="dijit.form.Button" type="button" onclick="recarregarDadosVenues()" name="reloadButton" style="display: inline-block;" disabled>Recarregar</button>
+        <button id="backButton" dojoType="dijit.form.Button" type="button" onclick="location.href='main.php'" name="backButton" style="display: inline-block;">Voltar</button>
 		<div id="dropdownButtonContainer" style="display: inline-block"></div>
 	</div>
 </div>
@@ -474,38 +474,71 @@ foreach ($file as $f) {
 <!-- Janela de edição dos horários -->
 <div data-dojo-type="dijit.Dialog" id="dlg_hours" data-dojo-props='title:"Horas"' style="display:none; width: 540px; max-width: calc(100vw - 24px);">
     <div class="dijitDialogPaneContentArea">
-        <p id="hoursTargets"></p>
-        <details>
-            <summary>Horários atuais por local</summary>
-            <ul id="hoursCurrent"></ul>
-        </details>
-        <fieldset>
-            <legend>Dias de início</legend>
-            <label><input type="checkbox" name="hoursDay" value="1"> Seg</label>
-            <label><input type="checkbox" name="hoursDay" value="2"> Ter</label>
-            <label><input type="checkbox" name="hoursDay" value="3"> Qua</label>
-            <label><input type="checkbox" name="hoursDay" value="4"> Qui</label>
-            <label><input type="checkbox" name="hoursDay" value="5"> Sex</label>
-            <label><input type="checkbox" name="hoursDay" value="6"> Sáb</label>
-            <label><input type="checkbox" name="hoursDay" value="7"> Dom</label>
-        </fieldset>
-        <p>
-            <label for="hoursStart">Abre</label>
-            <input id="hoursStart" data-dojo-type="dijit.form.TimeTextBox" type="text" style="width: 8em;">
-            <label for="hoursEnd">Fecha</label>
-            <input id="hoursEnd" data-dojo-type="dijit.form.TimeTextBox" type="text" style="width: 8em;">
-            <label><input id="hoursNextDay" type="checkbox"> Dia seguinte</label>
-        </p>
-        <p>
-            <button data-dojo-type="dijit.form.Button" type="button" onclick="adicionarIntervaloHoras()">Adicionar</button>
-            <button data-dojo-type="dijit.form.Button" type="button" onclick="fecharDiasHoras()">Fechado nos dias selecionados</button>
-            <button data-dojo-type="dijit.form.Button" type="button" onclick="definirHoras24()">24/7</button>
-        </p>
-        <ul id="hoursIntervals" aria-label="Horários configurados"></ul>
-        <label for="hoursPaste">Colar horários</label>
-        <textarea id="hoursPaste" rows="3" style="display:block; width:100%; box-sizing:border-box;" placeholder="seg–sex 08:00–12:00, 13:00–22:00"></textarea>
-        <p><button data-dojo-type="dijit.form.Button" type="button" onclick="colarHoras()">Importar horários</button></p>
+        <div id="hoursContainer" aria-label="Horários configurados"></div>
+        <div id="hoursTabs" data-dojo-type="dijit.layout.TabContainer" style="width: 100%; height: 245px; margin-top: 10px;">
+            <div data-dojo-type="dijit.layout.ContentPane" title="Editar" id="hoursEditTab">
+                <fieldset>
+                    <legend>Dias de início</legend>
+                    <label><input type="checkbox" name="hoursEditDay" value="1"> Seg</label>
+                    <label><input type="checkbox" name="hoursEditDay" value="2"> Ter</label>
+                    <label><input type="checkbox" name="hoursEditDay" value="3"> Qua</label>
+                    <label><input type="checkbox" name="hoursEditDay" value="4"> Qui</label>
+                    <label><input type="checkbox" name="hoursEditDay" value="5"> Sex</label>
+                    <label><input type="checkbox" name="hoursEditDay" value="6"> Sáb</label>
+                    <label><input type="checkbox" name="hoursEditDay" value="7"> Dom</label>
+                </fieldset>
+                <p>
+                    <label for="hoursEditStart">Abre</label>
+                    <input id="hoursEditStart" data-dojo-type="dijit.form.TimeTextBox" type="text" style="width: 8em;">
+                    <label for="hoursEditEnd">Fecha</label>
+                    <input id="hoursEditEnd" data-dojo-type="dijit.form.TimeTextBox" type="text" style="width: 8em;">
+                    <label><input id="hoursEditNextDay" type="checkbox"> Dia seguinte</label>
+                </p>
+                <p>
+                    <button data-dojo-type="dijit.form.Button" type="button" onclick="adicionarIntervaloHoras(true)">Adicionar</button>
+                    <button data-dojo-type="dijit.form.Button" type="button" onclick="fecharDiasHoras(true)">Fechado nos dias selecionados</button>
+                    <button data-dojo-type="dijit.form.Button" type="button" onclick="definirHoras24()">24/7</button>
+                </p>
+            </div>
+            <div data-dojo-type="dijit.layout.ContentPane" title="Colar" id="hoursPasteTab">
+                <label for="hoursPasteNew">Colar horários</label>
+                <textarea id="hoursPasteNew" rows="4" style="display:block; width:100%; box-sizing:border-box;" placeholder="seg–sex 08:00–12:00, 13:00–22:00"></textarea>
+                <p><button data-dojo-type="dijit.form.Button" type="button" onclick="colarHoras(true)">Importar horários</button></p>
+            </div>
+            <div data-dojo-type="dijit.layout.ContentPane" title="Antiga" id="hoursOldTab">
+                <fieldset>
+                    <legend>Dias de início</legend>
+                    <label><input type="checkbox" name="hoursDay" value="1"> Seg</label>
+                    <label><input type="checkbox" name="hoursDay" value="2"> Ter</label>
+                    <label><input type="checkbox" name="hoursDay" value="3"> Qua</label>
+                    <label><input type="checkbox" name="hoursDay" value="4"> Qui</label>
+                    <label><input type="checkbox" name="hoursDay" value="5"> Sex</label>
+                    <label><input type="checkbox" name="hoursDay" value="6"> Sáb</label>
+                    <label><input type="checkbox" name="hoursDay" value="7"> Dom</label>
+                </fieldset>
+                <p>
+                    <label for="hoursStart">Abre</label>
+                    <input id="hoursStart" data-dojo-type="dijit.form.TimeTextBox" type="text" style="width: 8em;">
+                    <label for="hoursEnd">Fecha</label>
+                    <input id="hoursEnd" data-dojo-type="dijit.form.TimeTextBox" type="text" style="width: 8em;">
+                    <label><input id="hoursNextDay" type="checkbox"> Dia seguinte</label>
+                </p>
+                <p>
+                    <button data-dojo-type="dijit.form.Button" type="button" onclick="adicionarIntervaloHoras()">Adicionar</button>
+                    <button data-dojo-type="dijit.form.Button" type="button" onclick="fecharDiasHoras()">Fechado nos dias selecionados</button>
+                    <button data-dojo-type="dijit.form.Button" type="button" onclick="definirHoras24()">24/7</button>
+                </p>
+                <ul id="hoursIntervals" aria-label="Horários configurados"></ul>
+                <label for="hoursPaste">Colar horários</label>
+                <textarea id="hoursPaste" rows="3" style="display:block; width:100%; box-sizing:border-box;" placeholder="seg–sex 08:00–12:00, 13:00–22:00"></textarea>
+                <p><button data-dojo-type="dijit.form.Button" type="button" onclick="colarHoras()">Importar horários</button></p>
+            </div>
+        </div>
         <p id="hoursStatus" role="status" aria-live="polite"></p>
+        <div class="editAllCheckbox">
+            <input id="editAllHoursCheckbox" data-dojo-type="dijit.form.CheckBox" data-dojo-props="onChange:function(){ atualizarEscopoHoras(); }">
+            <label for="editAllHoursCheckbox">Aplicar horário(s) a todos os locais</label>
+        </div>
         <button id="applyHoursButton" data-dojo-type="dijit.form.Button" type="button" onclick="aplicarHoras()">OK</button>
         <button data-dojo-type="dijit.form.Button" type="button" onclick="dijit.byId('dlg_hours').hide()">Cancelar</button>
     </div>

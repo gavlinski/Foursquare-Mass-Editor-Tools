@@ -6,6 +6,26 @@ var FSQ_AUTOCOMPLETE_VERSION = "20261016";
 var FSQ_DEFAULT_ICON = "https://app.foursquare.com/img/categories_v2/none_bg_32.png";
 var fsqWsid = "";
 
+var fsqMenusEscape = [];
+
+function fsqRegistrarMenuEscape(results, obterInput, fechar) {
+	fsqMenusEscape.push({ results: results, obterInput: obterInput, fechar: fechar });
+}
+
+document.addEventListener("keydown", function(event) {
+	if (event.key !== "Escape" && event.keyCode !== 27) return;
+	for (var i = fsqMenusEscape.length - 1; i >= 0; i--) {
+		var menu = fsqMenusEscape[i], input = menu.obterInput();
+		if (!menu.results.getClientRects().length ||
+			(event.target !== input && !menu.results.contains(event.target))) continue;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		if (input && menu.results.contains(event.target)) input.focus();
+		menu.fechar();
+		return;
+	}
+}, true);
+
 function fsqObterLocale() {
 	var idioma = (navigator.languages && navigator.languages[0]) || navigator.language || navigator.userLanguage || "pt";
 	var correspondencia = String(idioma).match(/^[a-z]{2,3}/i);
@@ -348,6 +368,11 @@ function fsqAnexarAutocomplete(opts) {
 
 	// opts.input pode ser trocado em tempo de execução (ex.: um campo por linha)
 	function definirInput(input) { opts.input = input; }
+
+	fsqRegistrarMenuEscape(opts.results, function() { return opts.input; }, function() {
+		cancelar();
+		limpar();
+	});
 
 	if (opts.input) {
 		opts.input.addEventListener("input", agendar);

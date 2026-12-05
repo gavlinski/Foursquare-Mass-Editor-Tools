@@ -6,6 +6,8 @@ dojo.require("dijit.form.TextBox");
 dojo.require("dijit.form.TimeTextBox");
 dojo.require("dijit.form.ToggleButton");
 dojo.require("dijit.form.NumberSpinner");
+dojo.require("dijit.layout.TabContainer");
+dojo.require("dijit.layout.ContentPane");
 dojo.require("dijit.Tooltip");
 dojo.require("dijit.form.FilteringSelect");
 dojo.require("dojo.data.ItemFileReadStore");
@@ -664,18 +666,49 @@ function minutosHoras(valor, fim) {
 	return hora * 60 + minuto + (match[1] ? 1440 : 0);
 }
 
+function formatarTooltipIntervaloHoras(segmento) {
+	minutosHoras(segmento.inicio, false);
+	minutosHoras(segmento.fim, true);
+	return formatarIntervaloHoras(segmento);
+}
+
+function formatarTooltipHorarioRenderizado(texto) {
+	var match = /^(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})$/.exec(texto.trim());
+	if (match && Number(match[1]) === 0 && match[2] === "00" &&
+		((Number(match[3]) === 0 && match[4] === "00") ||
+		(match[3] === "23" && match[4] === "59") || (match[3] === "24" && match[4] === "00")))
+		return "24 horas";
+	return texto;
+}
+
+function formatarIntervaloApiSeguro(inicio, fim) {
+	try {
+		return formatarTooltipIntervaloHoras({ inicio: inicio, fim: fim });
+	} catch (error) {
+		debugLog("⚠️ Intervalo de horário não interpretável:", error.message);
+		return inicio + "–" + fim;
+	}
+}
+
 function validarSegmentosHoras(segmentos) {
 	var intervalos = segmentos.map(function(segmento) {
 		if (!Number.isInteger(segmento.dia) || segmento.dia < 1 || segmento.dia > 7)
 			throw new Error("Dia inválido.");
+		if (segmento.label !== undefined && (typeof segmento.label !== "string" || !segmento.label.trim()))
+			throw new Error("O rótulo do horário não pode ficar vazio.");
 		var inicio = minutosHoras(segmento.inicio, false);
 		var fim = minutosHoras(segmento.fim, true);
 		if (fim <= inicio || fim - inicio > 1440)
 			throw new Error("O fim deve ser posterior ao início, com duração de até 24 horas.");
-		return { inicio: (segmento.dia - 1) * 1440 + inicio, fim: (segmento.dia - 1) * 1440 + fim };
+		return {
+			inicio: (segmento.dia - 1) * 1440 + inicio,
+			fim: (segmento.dia - 1) * 1440 + fim,
+			label: segmento.label || ""
+		};
 	});
 	for (var i = 0; i < intervalos.length; i++) {
 		for (var j = i + 1; j < intervalos.length; j++) {
+			if (intervalos[i].label !== intervalos[j].label) continue;
 			for (var deslocamento = -10080; deslocamento <= 10080; deslocamento += 10080) {
 				if (intervalos[i].inicio < intervalos[j].fim + deslocamento &&
 					intervalos[j].inicio + deslocamento < intervalos[i].fim)
@@ -688,8 +721,33 @@ function validarSegmentosHoras(segmentos) {
 
 function serializarHoras(segmentos) {
 	return validarSegmentosHoras(segmentos.slice()).sort(function(a, b) {
-		return a.dia - b.dia || minutosHoras(a.inicio, false) - minutosHoras(b.inicio, false);
-	}).map(function(s) { return s.dia + "," + s.inicio + "," + s.fim; }).join(";");
+		return a.dia - b.dia || minutosHoras(a.inicio, false) - minutosHoras(b.inicio, false) ||
+			String(a.label || "").localeCompare(String(b.label || ""));
+	}).map(function(s) {
+		return s.dia + "," + s.inicio + "," + s.fim + (s.label ? "," + s.label : "");
+	}).join(";");
+}
+
+function diasHorasApi(dias) {
+	if (Array.isArray(dias)) {
+		if (!dias.length || dias.some(function(dia) { return !Number.isInteger(dia) || dia < 1 || dia > 7; }))
+			throw new Error("Dias dos horários não estão estruturados.");
+		return dias;
+	}
+	if (typeof dias !== "string" || !dias.trim())
+		throw new Error("Dias dos horários não estão estruturados.");
+	var nomes = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"];
+	var resultado = [];
+	dias.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/\s*,\s*/).forEach(function(grupo) {
+		var match = /^(seg|ter|qua|qui|sex|sab|dom)\.?(?:\s*[-–—]\s*(seg|ter|qua|qui|sex|sab|dom)\.?)?$/.exec(grupo.trim());
+		if (!match) throw new Error("Dias dos horários não estão estruturados.");
+		var primeiro = nomes.indexOf(match[1]), ultimo = match[2] ? nomes.indexOf(match[2]) : primeiro;
+		if (ultimo < primeiro) throw new Error("Intervalo de dias não interpretável.");
+		for (var dia = primeiro; dia <= ultimo; dia++) {
+			if (resultado.indexOf(dia + 1) === -1) resultado.push(dia + 1);
+		}
+	});
+	return resultado;
 }
 
 function lerHorasApi(response) {
@@ -698,34 +756,39 @@ function lerHorasApi(response) {
 		throw new Error("Horários existentes indisponíveis.");
 	var segmentos = [];
 	hours.timeframes.forEach(function(frame) {
-		var dias = frame.days;
-		if (typeof dias === "string") {
-			var nomes = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"];
-			var texto = dias.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f.]/g, "");
-			var match = /^(seg|ter|qua|qui|sex|sab|dom)(?:\s*[-–—]\s*(seg|ter|qua|qui|sex|sab|dom))?$/.exec(texto.trim());
-			if (!match) throw new Error("Dias dos horários não estão estruturados.");
-			var primeiro = nomes.indexOf(match[1]), ultimo = match[2] ? nomes.indexOf(match[2]) : primeiro;
-			if (ultimo < primeiro) throw new Error("Intervalo de dias não interpretável.");
-			dias = [];
-			for (var dia = primeiro; dia <= ultimo; dia++) dias.push(dia + 1);
-		}
-		if (!Array.isArray(dias) || !dias.length || !Array.isArray(frame.open) ||
-			!Array.isArray(frame.segments) || frame.segments.length)
+		var dias = diasHorasApi(frame.days);
+		if (!Array.isArray(frame.open))
 			throw new Error("Horários existentes não podem ser reconstruídos com segurança.");
-		dias.forEach(function(dia) {
-			frame.open.forEach(function(open) {
-				var inicio = open && open.start, fim = open && open.end;
-				if ((typeof inicio !== "string" || typeof fim !== "string") && open && typeof open.renderedTime === "string") {
-					var intervalo = /^(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})$/.exec(open.renderedTime.trim());
-					if (intervalo) {
-						inicio = intervalo[1].padStart(2, "0") + intervalo[2];
-						fim = intervalo[3].padStart(2, "0") + intervalo[4];
-						if (minutosHoras(fim, true) < minutosHoras(inicio, false)) fim = "+" + fim;
-					}
+		if (!Array.isArray(frame.segments))
+			throw new Error("Horários existentes não podem ser reconstruídos com segurança.");
+		function adicionarIntervalo(dia, intervalo, label) {
+			var inicio = intervalo && intervalo.start, fim = intervalo && intervalo.end;
+			if ((typeof inicio !== "string" || typeof fim !== "string") && intervalo && typeof intervalo.renderedTime === "string") {
+				var rendered = /^(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})$/.exec(intervalo.renderedTime.trim());
+				if (rendered) {
+					inicio = rendered[1].padStart(2, "0") + rendered[2];
+					fim = rendered[3].padStart(2, "0") + rendered[4];
+					if (fim === "0000" && inicio === "0000") fim = "2400";
+					else if (minutosHoras(fim, true) < minutosHoras(inicio, false)) fim = "+" + fim;
 				}
-				if (typeof inicio !== "string" || typeof fim !== "string")
-					throw new Error("Horários existentes não estão estruturados.");
-				segmentos.push({ dia: dia, inicio: inicio, fim: fim });
+			}
+			if (inicio === "0000" && fim === "0000") fim = "2400";
+			if (typeof inicio !== "string" || typeof fim !== "string")
+				throw new Error("Horários existentes não estão estruturados.");
+			var segmento = { dia: dia, inicio: inicio, fim: fim };
+			if (label !== undefined) segmento.label = label;
+			segmentos.push(segmento);
+		}
+		dias.forEach(function(dia) {
+			(frame.open || []).forEach(function(open) { adicionarIntervalo(dia, open); });
+			(frame.segments || []).forEach(function(segmento) {
+				if (!segmento || typeof segmento.label !== "string" || !segmento.label.trim())
+					throw new Error("Segmento nomeado sem rótulo não pode ser preservado.");
+				if (Array.isArray(segmento.open)) {
+					segmento.open.forEach(function(open) { adicionarIntervalo(dia, open, segmento.label); });
+				} else {
+					adicionarIntervalo(dia, segmento, segmento.label);
+				}
 			});
 		});
 	});
@@ -734,15 +797,61 @@ function lerHorasApi(response) {
 	return segmentos;
 }
 
+function estadoHorasApi(hours, campoPresente) {
+	if (!campoPresente || !hours || typeof hours !== "object" || Array.isArray(hours))
+		return "desconhecido";
+	if (Object.keys(hours).length === 0) return "sem-horarios";
+	if (!Array.isArray(hours.timeframes)) return "nao-interpretavel";
+	if (hours.timeframes.length === 0) return "sem-horarios";
+	var temConteudo = false, formatoAmbiguo = false;
+	hours.timeframes.forEach(function(frame) {
+		if (!frame || typeof frame !== "object" || Array.isArray(frame)) {
+			formatoAmbiguo = true;
+			return;
+		}
+		var temOpen = Object.prototype.hasOwnProperty.call(frame, "open");
+		var temSegments = Object.prototype.hasOwnProperty.call(frame, "segments");
+		if (temOpen && !Array.isArray(frame.open) || temSegments && !Array.isArray(frame.segments)) {
+			formatoAmbiguo = true;
+			return;
+		}
+		if (!temOpen || !temSegments) formatoAmbiguo = true;
+		if (temOpen && frame.open.length || temSegments && frame.segments.length) temConteudo = true;
+	});
+	if (temConteudo || formatoAmbiguo) return "nao-interpretavel";
+	return "sem-horarios";
+}
+
+function lerHorasBaseApi(hours) {
+	if (!hours || !Array.isArray(hours.timeframes) || !hours.timeframes.length)
+		throw new Error("Horários indisponíveis.");
+	return lerHorasApi({ hours: hours });
+}
+
+function lerHorasReconhecidasApi(hours) {
+	if (!hours || !Array.isArray(hours.timeframes) || !hours.timeframes.length)
+		throw new Error("Horários indisponíveis.");
+	var timeframes = hours.timeframes.map(function(frame) {
+		return Object.assign({}, frame, {
+			open: Array.isArray(frame && frame.open) ? frame.open : [],
+			segments: []
+		});
+	});
+	return lerHorasBaseApi({ timeframes: timeframes });
+}
+
 function lerTextoHoras(texto) {
 	texto = texto.trim();
+	if (texto === ":") return [];
 	if (!texto) throw new Error("Informe horários para importar.");
 	var segmentos = [];
 	if (/^[1-7],/.test(texto)) {
 		texto.split(";").forEach(function(parte) {
-			var match = /^([1-7]),(\d{4}),(\+?\d{4})$/.exec(parte.trim());
+			var match = /^([1-7]),(\d{4}),(\+?\d{4})(?:,(.+))?$/.exec(parte.trim());
 			if (!match) throw new Error("Formato da API inválido.");
-			segmentos.push({ dia: Number(match[1]), inicio: match[2], fim: match[3] });
+			var segmento = { dia: Number(match[1]), inicio: match[2], fim: match[3] };
+			if (match[4] !== undefined) segmento.label = match[4];
+			segmentos.push(segmento);
 		});
 	} else {
 		var dias = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"];
@@ -786,10 +895,15 @@ function atualizarTooltipHoras(i) {
 	var campo = document.forms[i].elements.namedItem("hours");
 	if (!campo || !campo.id) return;
 	var horario = horarios[i], linhas = [];
-	if (horario && horario.conhecido) {
+	if (horario && horario.pendente && !horario.valor.trim()) {
+		dijit.hideTooltip(campo);
+		destroyTooltip(campo.id);
+		return;
+	}
+	if (horario && horario.segmentos && horario.segmentos.length) {
 		var dias = DIAS_HORAS.map(function(_, dia) {
 			var intervalos = horario.segmentos.filter(function(s) { return s.dia === dia + 1; });
-			return intervalos.length ? intervalos.map(formatarIntervaloHoras).join(", ") : "Fechado";
+			return intervalos.length ? intervalos.map(formatarTooltipIntervaloHoras).join(", ") : "Fechado";
 		});
 		for (var inicio = 0; inicio < dias.length;) {
 			var fim = inicio;
@@ -803,61 +917,131 @@ function atualizarTooltipHoras(i) {
 			linhas.push(nome + ": " + dias[inicio]);
 			inicio = fim + 1;
 		}
+		(horario.detalhes || []).forEach(function(detalhe) { linhas.push(detalhe); });
 	} else if (horario && horario.descricao) {
 		linhas = horario.descricao;
 	} else {
-		linhas = [horario && horario.erro || "Horários indisponíveis."];
+		var erro = horario && horario.erro || "Horários indisponíveis";
+		linhas = horario && horario.estado === "sem-horarios"
+			? ["Nenhum horário cadastrado"]
+			: [/horários existentes indisponíveis/i.test(erro) ? "Horários indisponíveis" : erro];
 	}
 	createTooltip(campo.id, '<span style="font-size: 12px">' + linhas.map(escapeTooltipHtml).join("<br>") + "</span>");
 }
 
 function descricaoHorasApi(hours) {
 	if (!hours || !Array.isArray(hours.timeframes)) return [];
-	return hours.timeframes.map(function(frame) {
-		if (!frame || !Array.isArray(frame.open)) return "";
+	var linhas = hours.timeframes.reduce(function(resultado, frame) {
+		if (!frame || !Array.isArray(frame.open)) return resultado;
 		var dias = frame.days;
 		if (Array.isArray(dias)) {
 			dias = dias.map(function(dia) {
 				return Number.isInteger(dia) && dia >= 1 && dia <= 7 ? DIAS_HORAS[dia - 1] : "";
 			}).filter(Boolean).join(", ");
 		}
-		if (typeof dias !== "string" || !dias) return "";
+		if (typeof dias !== "string" || !dias) return resultado;
 		var intervalos = frame.open.map(function(open) {
 			if (!open) return "";
-			if (typeof open.renderedTime === "string") return open.renderedTime;
+			if (typeof open.renderedTime === "string") return formatarTooltipHorarioRenderizado(open.renderedTime);
 			if (typeof open.start === "string" && /^\d{4}$/.test(open.start) &&
 				typeof open.end === "string" && /^\+?\d{4}$/.test(open.end))
-				return formatarIntervaloHoras({ inicio: open.start, fim: open.end });
+				return formatarIntervaloApiSeguro(open.start, open.end);
 			return "";
 		}).filter(Boolean);
-		var especiais = !Array.isArray(frame.segments) || frame.segments.length > 0;
-		var descricao = intervalos.join(", ") || (!frame.open.length && !especiais ? "Fechado" : "Horários não interpretáveis");
-		if (especiais) descricao += " (detalhes adicionais não interpretados)";
-		return dias + ": " + descricao;
-	}).filter(Boolean);
+		var descricao = intervalos.join(", ") || (!frame.open.length ? "Fechado" : "Horários não interpretáveis");
+		resultado.push(dias + ": " + descricao);
+		return resultado;
+	}, []);
+	return linhas.concat(detalhesHorasApi(hours));
+}
+
+function detalhesHorasApi(hours) {
+	if (!hours || !Array.isArray(hours.timeframes)) return [];
+	return hours.timeframes.reduce(function(linhas, frame) {
+		(Array.isArray(frame && frame.segments) ? frame.segments : []).forEach(function(segmento) {
+			if (!segmento || typeof segmento !== "object") return;
+			var nome = typeof segmento.label === "string" && segmento.label.trim()
+				? segmento.label.trim()
+				: "Horário adicional";
+			var tempos = [];
+			function incluirIntervalo(intervalo) {
+				if (!intervalo) return;
+				if (typeof intervalo.renderedTime === "string") {
+					tempos.push(formatarTooltipHorarioRenderizado(intervalo.renderedTime));
+				} else if (typeof intervalo.start === "string" && /^\+?\d{4}$/.test(intervalo.start) &&
+					typeof intervalo.end === "string" && /^\+?\d{4}$/.test(intervalo.end)) {
+					tempos.push(formatarIntervaloApiSeguro(intervalo.start, intervalo.end));
+				}
+			}
+			incluirIntervalo(segmento);
+			(Array.isArray(segmento.open) ? segmento.open : []).forEach(incluirIntervalo);
+			linhas.push(nome + (tempos.length ? ": " + tempos.join(", ") : ""));
+		});
+		return linhas;
+	}, []);
 }
 
 function carregarHorasDisponiveis(venue, i) {
-	var opcoes = [venue.hours, venue.defaultHours], descricao = [];
-	for (var n = 0; n < opcoes.length; n++) {
-		if (!opcoes[n]) continue;
-		if (!descricao.length) descricao = descricaoHorasApi(opcoes[n]);
+	var opcoes = [venue.hours, venue.defaultHours];
+	var estadoVazio = false, horarioNaoInterpretavel = null;
+	for (var descricaoIndex = 0; descricaoIndex < opcoes.length; descricaoIndex++) {
+		if (opcoes[descricaoIndex] === undefined || opcoes[descricaoIndex] === null) continue;
+		var estado = estadoHorasApi(opcoes[descricaoIndex], true);
+		if (estado === "sem-horarios") {
+			estadoVazio = true;
+			continue;
+		}
+		var descricaoDisponivel = descricaoHorasApi(opcoes[descricaoIndex]);
 		try {
-			var segmentos = lerHorasApi({ hours: opcoes[n] });
-			horarios[i] = { conhecido: true, segmentos: segmentos, valor: serializarHoras(segmentos), pendente: false };
+			var segmentos = lerHorasBaseApi(opcoes[descricaoIndex]);
+			horarios[i] = {
+				estado: "conhecido",
+				conhecido: true,
+				segmentos: segmentos,
+				valor: serializarHoras(segmentos),
+				pendente: false
+			};
 			atualizarCampoHoras(i);
 			return true;
 		} catch (error) {
-			debugLog("⚠️ Horários da venue não reconstruíveis:", error.message);
+			if (estado !== "nao-interpretavel") {
+				debugLog("⚠️ Horários da venue não reconstruíveis:", error.message);
+				continue;
+			}
+			var segmentosReconhecidos = [];
+			try {
+				segmentosReconhecidos = lerHorasReconhecidasApi(opcoes[descricaoIndex]);
+			} catch (error) {
+				debugLog("⚠️ Horários parciais da venue não reconstruíveis:", error.message);
+			}
+			horarios[i] = {
+				estado: "nao-interpretavel",
+				conhecido: false,
+				segmentos: segmentosReconhecidos,
+				valor: serializarHoras(segmentosReconhecidos),
+				pendente: false,
+				detalhes: detalhesHorasApi(opcoes[descricaoIndex]),
+				descricao: descricaoDisponivel
+			};
+			horarioNaoInterpretavel = horarios[i];
 		}
 	}
-	if (descricao.length) horarios[i] = { conhecido: false, segmentos: [], valor: "", pendente: false, descricao: descricao };
+	if (horarioNaoInterpretavel) {
+		horarios[i] = horarioNaoInterpretavel;
+		return false;
+	}
+	if (estadoVazio) {
+		horarios[i] = { estado: "sem-horarios", conhecido: false, segmentos: [], valor: "", pendente: false };
+		atualizarCampoHoras(i);
+		return true;
+	}
 	return false;
 }
 
 function carregarHorarioVenue(i, token) {
 	if (requisicoesHorarios[i]) return requisicoesHorarios[i].promessa;
-	if (horarios[i] && (horarios[i].conhecido || horarios[i].pendente || horarios[i].erro)) return Promise.resolve();
+	if (horarios[i] && (horarios[i].conhecido || horarios[i].estado === "sem-horarios" ||
+		horarios[i].pendente || horarios[i].consultado)) return Promise.resolve();
 	var requisicao = {};
 	requisicoesHorarios[i] = requisicao;
 	requisicao.promessa = new Promise(function(resolve) {
@@ -867,12 +1051,55 @@ function carregarHorarioVenue(i, token) {
 			success: function(response) {
 				if (requisicoesHorarios[i] !== requisicao) { resolve(); return; }
 				try {
-					var segmentos = lerHorasApi(response);
-					horarios[i] = { conhecido: true, segmentos: segmentos, valor: serializarHoras(segmentos), pendente: false };
+					var hours = response && response.hours;
+					var estado = estadoHorasApi(hours, Boolean(response && Object.prototype.hasOwnProperty.call(response, "hours")));
+					if (estado === "sem-horarios") {
+						horarios[i] = {
+							estado: "sem-horarios", conhecido: false, segmentos: [], valor: "", pendente: false, consultado: true
+						};
+					} else if (estado === "desconhecido") {
+						horarios[i] = {
+							estado: "desconhecido", conhecido: false, segmentos: [], valor: "", pendente: false,
+							consultado: true, erro: "Horários não retornados pela API"
+						};
+					} else {
+						var segmentos = lerHorasBaseApi(hours);
+						horarios[i] = {
+							estado: "conhecido",
+							conhecido: true,
+							segmentos: segmentos,
+							valor: serializarHoras(segmentos),
+							pendente: false,
+							consultado: true
+						};
+					}
 					atualizarCampoHoras(i);
 				} catch (error) {
-					var descricao = descricaoHorasApi(response.hours);
-					horarios[i] = { conhecido: false, segmentos: [], valor: "", pendente: false, erro: error.message, descricao: descricao.length ? descricao : (horarios[i] && horarios[i].descricao) };
+					var horasResposta = response && response.hours;
+					var descricao = descricaoHorasApi(horasResposta);
+					var estadoResposta = estadoHorasApi(horasResposta,
+						Boolean(response && Object.prototype.hasOwnProperty.call(response, "hours")));
+					if (estadoResposta === "sem-horarios") {
+						horarios[i] = {
+							estado: "sem-horarios", conhecido: false, segmentos: [], valor: "", pendente: false, consultado: true
+						};
+						atualizarCampoHoras(i);
+						requisicoesHorarios[i] = null;
+						resolve();
+						return;
+					}
+					var segmentosReconhecidos = [];
+					try {
+						segmentosReconhecidos = lerHorasReconhecidasApi(horasResposta);
+					} catch (erroParcial) {
+						debugLog("⚠️ Horários reconhecidos parcialmente para o local " + (i + 1) + ":", erroParcial.message);
+					}
+					horarios[i] = { estado: estadoResposta, conhecido: false, segmentos: segmentosReconhecidos,
+						valor: serializarHoras(segmentosReconhecidos), pendente: false,
+						consultado: true,
+						detalhes: detalhesHorasApi(horasResposta),
+						erro: estadoResposta === "desconhecido" ? "Horários não retornados pela API" : error.message,
+						descricao: descricao.length ? descricao : (horarios[i] && horarios[i].descricao) };
 					atualizarCampoHoras(i);
 					console.warn("⚠️ Horários não interpretáveis para o local " + (i + 1) + ":", error.message);
 				}
@@ -881,7 +1108,13 @@ function carregarHorarioVenue(i, token) {
 			},
 			error: function(mensagem) {
 				if (requisicoesHorarios[i] === requisicao) {
-					horarios[i] = { conhecido: false, segmentos: [], valor: "", pendente: false, erro: mensagem, descricao: horarios[i] && horarios[i].descricao };
+					var anterior = horarios[i];
+					horarios[i] = {
+						estado: anterior && anterior.estado === "nao-interpretavel" ? "nao-interpretavel" : "desconhecido",
+						conhecido: false, segmentos: anterior && anterior.segmentos || [],
+						valor: anterior && anterior.valor || "", pendente: false, consultado: true,
+						erro: mensagem, descricao: anterior && anterior.descricao
+					};
 					atualizarCampoHoras(i);
 					requisicoesHorarios[i] = null;
 				}
@@ -897,8 +1130,9 @@ function statusHoras(mensagem) {
 	dojo.byId("hoursStatus").textContent = mensagem;
 }
 
-function diasSelecionadosHoras() {
-	return Array.from(document.querySelectorAll('input[name="hoursDay"]:checked')).map(function(input) {
+function diasSelecionadosHoras(novo) {
+	var nome = novo ? "hoursEditDay" : "hoursDay";
+	return Array.from(document.querySelectorAll('input[name="' + nome + '"]:checked')).map(function(input) {
 		return Number(input.value);
 	});
 }
@@ -908,118 +1142,238 @@ function segmentosDiasHoras(dias) {
 }
 
 function formatarIntervaloHoras(s) {
-	return s.inicio.slice(0, 2) + ":" + s.inicio.slice(2) + "–" +
+	if (s.inicio === "0000" && ["+0000", "2359", "2400"].indexOf(s.fim) !== -1)
+		return (s.label ? s.label + ": " : "") + "24 horas";
+	var intervalo = s.inicio.slice(0, 2) + ":" + s.inicio.slice(2) + "–" +
 		(s.fim.charAt(0) === "+" ? s.fim.slice(1, 3) + ":" + s.fim.slice(3) + " (dia seguinte)" :
 			s.fim.slice(0, 2) + ":" + s.fim.slice(2));
+	return s.label ? s.label + ": " + intervalo : intervalo;
 }
 
-function mostrarHorariosAtuais(alvos) {
-	var lista = dojo.byId("hoursCurrent");
-	lista.textContent = "";
-	alvos.forEach(function(i) {
-		var item = document.createElement("li"), horario = horarios[i];
-		var descricao = horario && horario.conhecido ? horario.segmentos.map(function(s) {
-			return DIAS_HORAS[s.dia - 1] + " " + formatarIntervaloHoras(s);
-		}).join("; ") : (horario && horario.erro || "Horários indisponíveis");
-		item.textContent = document.forms[i]["venue"].value + ": " + descricao;
-		lista.appendChild(item);
+function mesmaHora(a, b) {
+	return a.dia === b.dia && a.inicio === b.inicio && a.fim === b.fim && a.label === b.label;
+}
+
+function itensPropostaHoras() {
+	var itens = [];
+	(horasDialogo.referencia || []).forEach(function(s) {
+		if (!horasDialogo.removerTudo &&
+			(!Object.prototype.hasOwnProperty.call(horasDialogo.dias, s.dia) ||
+				(s.label && horasDialogo.dias[s.dia].length > 0)) &&
+			!horasDialogo.removidos.some(function(r) { return mesmaHora(r, s); }))
+			itens.push({ segmento: s, origem: "existente" });
+	});
+	Object.keys(horasDialogo.dias).sort().forEach(function(dia) {
+		var intervalos = horasDialogo.dias[dia];
+		(intervalos.length ? intervalos : [null]).forEach(function(s) {
+			itens.push({ segmento: s || { dia: Number(dia) }, origem: "alteracao" });
+		});
+	});
+	return itens.sort(function(a, b) {
+		return a.segmento.dia - b.segmento.dia ||
+			String(a.segmento.inicio || "").localeCompare(String(b.segmento.inicio || ""));
 	});
 }
 
+function removerItemHora(item) {
+	var s = item.segmento;
+	if (item.origem === "existente") {
+		horasDialogo.removidos.push(s);
+	} else if (!s.inicio) {
+		delete horasDialogo.dias[s.dia];
+	} else {
+		var restantes = horasDialogo.dias[s.dia].filter(function(outro) { return !mesmaHora(outro, s); });
+		if (restantes.length) horasDialogo.dias[s.dia] = restantes;
+		else delete horasDialogo.dias[s.dia];
+	}
+}
+
 function desenharHoras() {
-	var lista = dojo.byId("hoursIntervals");
+	var container = dojo.byId("hoursContainer"), lista = dojo.byId("hoursIntervals");
+	container.textContent = "";
 	lista.textContent = "";
-	Object.keys(horasDialogo.dias).sort().forEach(function(dia) {
-		var intervalos = horasDialogo.dias[dia];
-		(intervalos.length ? intervalos : [null]).forEach(function(s, index) {
-			var item = document.createElement("li");
-			var texto = s ? formatarIntervaloHoras(s) : "Fechado";
-			item.appendChild(document.createTextNode(DIAS_HORAS[Number(dia) - 1] + ": " + texto + " "));
-			var remover = document.createElement("button");
-			remover.type = "button";
-			remover.textContent = "Remover";
-			remover.setAttribute("aria-label", "Remover " + DIAS_HORAS[Number(dia) - 1] + " " + texto);
-			remover.onclick = function() {
-				if (s) horasDialogo.dias[dia].splice(index, 1);
-				if (!horasDialogo.dias[dia].length) delete horasDialogo.dias[dia];
-				desenharHoras();
-			};
-			item.appendChild(remover);
-			lista.appendChild(item);
+	var itens = itensPropostaHoras();
+	var grupos = [];
+	itens.forEach(function(item) {
+		var s = item.segmento;
+		var grupo = grupos.find(function(g) {
+			return g.origem === item.origem && g.inicio === s.inicio && g.fim === s.fim && g.label === s.label &&
+				g.itens[g.itens.length - 1].segmento.dia === s.dia - 1;
 		});
+		if (!grupo) {
+			grupo = { origem: item.origem, inicio: s.inicio, fim: s.fim, label: s.label, itens: [] };
+			grupos.push(grupo);
+		}
+		grupo.itens.push(item);
+	});
+	grupos.forEach(function(grupo) {
+		var primeiro = grupo.itens[0].segmento, ultimo = grupo.itens[grupo.itens.length - 1].segmento;
+		var nome = DIAS_HORAS[primeiro.dia - 1] + (primeiro.dia !== ultimo.dia ? "–" + DIAS_HORAS[ultimo.dia - 1] : "");
+		var texto = primeiro.inicio ? formatarIntervaloHoras(primeiro) : "Fechado";
+		var linha = document.createElement("div");
+		linha.className = "categoria selected-item";
+		var dias = document.createElement("span"), intervalo = document.createElement("span");
+		dias.className = "selected-item-name hours-days";
+		dias.textContent = nome;
+		intervalo.className = "hours-time";
+		intervalo.textContent = texto;
+		var remover = document.createElement("button");
+		remover.type = "button";
+		remover.className = "selected-item-remove";
+		remover.textContent = "×";
+		remover.setAttribute("aria-label", "Remover " + nome + " " + texto);
+		remover.onclick = function() {
+			grupo.itens.forEach(removerItemHora);
+			desenharHoras();
+			statusHoras("Horário removido da proposta.");
+		};
+		linha.appendChild(dias);
+		linha.appendChild(intervalo);
+		linha.appendChild(remover);
+		container.appendChild(linha);
+	});
+	itens.forEach(function(item) {
+		var s = item.segmento, dia = s.dia;
+		var linha = document.createElement("li");
+		var texto = s.inicio ? formatarIntervaloHoras(s) : "Fechado";
+		linha.appendChild(document.createTextNode(DIAS_HORAS[dia - 1] + ": " + texto + " "));
+		var remover = document.createElement("button");
+		remover.type = "button";
+		remover.textContent = "Remover";
+		remover.setAttribute("aria-label", "Remover " + DIAS_HORAS[dia - 1] + " " + texto);
+		remover.onclick = function() {
+			removerItemHora(item);
+			desenharHoras();
+		};
+		linha.appendChild(remover);
+		lista.appendChild(linha);
+	});
+	if (!itens.length) {
+		var vazio = document.createElement("span");
+		vazio.className = "hours-selection-empty";
+		vazio.textContent = horasDialogo.referenciaDescricao || "Nenhum horário comum ou configurado.";
+		container.appendChild(vazio);
+	}
+}
+
+function horarioNaoConfirmado(horario) {
+	return !horario || (!horario.conhecido && horario.estado !== "sem-horarios" &&
+		!(horario.pendente && !horario.valor.trim()));
+}
+
+function atualizarEscopoHoras() {
+	if (!horasDialogo.aberto) return;
+	var todos = dijit.byId("editAllHoursCheckbox").get("checked");
+	var alvos = Array.from(dojo.query("input[name=selecao]")).map(function(input, i) {
+		return !input.disabled && (todos || input.checked) ? i : -1;
+	}).filter(function(i) { return i >= 0; });
+	horasDialogo.alvos = alvos;
+	horasDialogo.referencia = [];
+	horasDialogo.referenciaDescricao = "";
+	horasDialogo.carregando = true;
+	var geracao = ++horasDialogo.geracao;
+	desenharHoras();
+	dijit.byId("applyHoursButton").set("disabled", true);
+	if (!alvos.length) {
+		horasDialogo.carregando = false;
+		statusHoras("Selecione locais ou marque a opção para aplicar a todos.");
+		return;
+	}
+	statusHoras("Carregando horários existentes...");
+	var token = getOauthToken();
+	if (!token) { handleMissingOauthToken("carregar horários"); return; }
+	Promise.all(alvos.map(function(i) { return carregarHorarioVenue(i, token); })).then(function() {
+		if (geracao !== horasDialogo.geracao) return;
+		var naoConfirmados = alvos.filter(function(i) {
+			return horarioNaoConfirmado(horarios[i]);
+		});
+		if (alvos.length === 1 && naoConfirmados.length && horarios[alvos[0]])
+			horasDialogo.referenciaDescricao = (horarios[alvos[0]].descricao || []).join("; ") ||
+				horarios[alvos[0]].erro || "Horários indisponíveis.";
+		if (!naoConfirmados.length) {
+			var primeiro = horarios[alvos[0]];
+			var valor = serializarHoras(primeiro.segmentos);
+			if (alvos.every(function(i) { return serializarHoras(horarios[i].segmentos) === valor; }))
+				horasDialogo.referencia = primeiro.segmentos.slice();
+		}
+		horasDialogo.carregando = false;
+		desenharHoras();
+		statusHoras(naoConfirmados.length ? "Alguns horários não puderam ser confirmados; será solicitada confirmação antes da substituição." : "Configure os dias que deseja alterar.");
+		dijit.byId("applyHoursButton").set("disabled", false);
 	});
 }
 
 function abrirEditorHoras() {
 	var selecionadas = dojo.query("input[name=selecao]:checked").length > 0;
-	var alvos = Array.from(dojo.query("input[name=selecao]")).map(function(input, i) {
-		return !input.disabled && (!selecionadas || input.checked) ? i : -1;
-	}).filter(function(i) { return i >= 0; });
-	horasDialogo = { dias: {}, alvos: alvos, geracao: horasDialogo.geracao + 1 };
-	var geracao = horasDialogo.geracao;
-	document.querySelectorAll('input[name="hoursDay"]').forEach(function(input) { input.checked = false; });
+	horasDialogo = { dias: {}, removidos: [], removerTudo: false, referencia: [], alvos: [], aberto: false, geracao: horasDialogo.geracao + 1 };
+	document.querySelectorAll('input[name="hoursDay"], input[name="hoursEditDay"]').forEach(function(input) { input.checked = false; });
 	dojo.byId("hoursNextDay").checked = false;
+	dojo.byId("hoursEditNextDay").checked = false;
 	dojo.byId("hoursPaste").value = "";
-	dojo.byId("hoursCurrent").textContent = "";
-	dijit.byId("hoursStart").set("value", null);
-	dijit.byId("hoursEnd").set("value", null);
-	desenharHoras();
-	dojo.byId("hoursTargets").textContent = alvos.length + (selecionadas ? " locais selecionados." : " locais elegíveis.");
-	statusHoras(alvos.length ? "Carregando horários existentes..." : "Nenhum local elegível.");
-	dijit.byId("applyHoursButton").set("disabled", true);
+	dojo.byId("hoursPasteNew").value = "";
+	["hoursStart", "hoursEnd", "hoursEditStart", "hoursEditEnd"].forEach(function(id) { dijit.byId(id).set("value", null); });
+	dijit.byId("hoursTabs").selectChild(dijit.byId("hoursEditTab"));
+	dijit.byId("editAllHoursCheckbox").set("checked", !selecionadas);
+	horasDialogo.aberto = true;
 	dijit.byId("dlg_hours").show();
-	var token = getOauthToken();
-	if (!token) { handleMissingOauthToken("carregar horários"); return; }
-	Promise.all(alvos.map(function(i) { return carregarHorarioVenue(i, token); })).then(function() {
-		if (geracao !== horasDialogo.geracao) return;
-		var desconhecidos = alvos.filter(function(i) { return !horarios[i] || !horarios[i].conhecido; });
-		mostrarHorariosAtuais(alvos);
-		statusHoras(desconhecidos.length ? "Alguns horários não puderam ser lidos; será solicitada confirmação antes da substituição." : "Configure os dias que deseja alterar.");
-		dijit.byId("applyHoursButton").set("disabled", !alvos.length);
-	});
+	atualizarEscopoHoras();
 }
 
-function adicionarIntervaloHoras() {
+function adicionarIntervaloHoras(novoEditor) {
 	try {
-		var dias = diasSelecionadosHoras();
-		var inicio = dijit.byId("hoursStart").get("value"), fim = dijit.byId("hoursEnd").get("value");
+		var dias = diasSelecionadosHoras(novoEditor);
+		var inicio = dijit.byId(novoEditor ? "hoursEditStart" : "hoursStart").get("value");
+		var fim = dijit.byId(novoEditor ? "hoursEditEnd" : "hoursEnd").get("value");
 		if (!dias.length || !(inicio instanceof Date) || isNaN(inicio.getTime()) || !(fim instanceof Date) || isNaN(fim.getTime()))
 			throw new Error("Selecione dias e informe os dois horários.");
 		var formatar = function(data) { return addZero(data.getHours()) + "" + addZero(data.getMinutes()); };
 		var inicioTexto = formatar(inicio), fimTexto = formatar(fim);
-		if (dojo.byId("hoursNextDay").checked) fimTexto = fimTexto === "0000" ? "2400" : "+" + fimTexto;
+		if (dojo.byId(novoEditor ? "hoursEditNextDay" : "hoursNextDay").checked) fimTexto = fimTexto === "0000" ? "2400" : "+" + fimTexto;
 		var novo = Object.assign({}, horasDialogo.dias);
 		dias.forEach(function(dia) {
 			novo[dia] = (novo[dia] || []).concat({ dia: dia, inicio: inicioTexto, fim: fimTexto });
 		});
 		validarSegmentosHoras(segmentosDiasHoras(novo));
 		horasDialogo.dias = novo;
+		horasDialogo.removerTudo = false;
 		desenharHoras();
 		statusHoras("Intervalo adicionado.");
 	} catch (error) { statusHoras(error.message); }
 }
 
-function fecharDiasHoras() {
-	var dias = diasSelecionadosHoras();
+function fecharDiasHoras(novoEditor) {
+	var dias = diasSelecionadosHoras(novoEditor);
 	if (!dias.length) { statusHoras("Selecione os dias que estarão fechados."); return; }
 	dias.forEach(function(dia) { horasDialogo.dias[dia] = []; });
+	horasDialogo.removerTudo = false;
 	desenharHoras();
 	statusHoras("Dias marcados como fechados.");
 }
 
 function definirHoras24() {
 	horasDialogo.dias = {};
+	horasDialogo.removerTudo = false;
 	for (var dia = 1; dia <= 7; dia++)
 		horasDialogo.dias[dia] = [{ dia: dia, inicio: "0000", fim: "2400" }];
 	desenharHoras();
 	statusHoras("Funcionamento 24 horas todos os dias.");
 }
 
-function colarHoras() {
+function colarHoras(novoEditor) {
 	try {
-		var segmentos = lerTextoHoras(dojo.byId("hoursPaste").value), dias = {};
+		var texto = dojo.byId(novoEditor ? "hoursPasteNew" : "hoursPaste").value;
+		if (texto.trim() === ":") {
+			horasDialogo.dias = {};
+			horasDialogo.removidos = [];
+			horasDialogo.removerTudo = true;
+			desenharHoras();
+			statusHoras("Remoção de todos os horários configurada.");
+			return;
+		}
+		var segmentos = lerTextoHoras(texto), dias = {};
 		segmentos.forEach(function(s) { (dias[s.dia] || (dias[s.dia] = [])).push(s); });
 		horasDialogo.dias = dias;
+		horasDialogo.removerTudo = false;
 		desenharHoras();
 		statusHoras("Horários importados. Confira antes de aplicar.");
 	} catch (error) { statusHoras(error.message); }
@@ -1027,25 +1381,57 @@ function colarHoras() {
 
 function aplicarHoras() {
 	try {
+		if (horasDialogo.carregando || !horasDialogo.alvos.length)
+			throw new Error("Selecione locais ou marque a opção para aplicar a todos e aguarde o carregamento.");
 		var dias = Object.keys(horasDialogo.dias);
-		if (!dias.length) throw new Error("Configure ao menos um dia.");
-		var desconhecidos = horasDialogo.alvos.filter(function(i) { return !horarios[i] || !horarios[i].conhecido; });
+		if (!dias.length && !horasDialogo.removidos.length && !horasDialogo.removerTudo)
+			throw new Error("Configure ao menos um dia.");
 		var novas = horasDialogo.alvos.map(function(i) {
 			var atual = horarios[i];
-			var preservados = atual && atual.conhecido ? atual.segmentos.filter(function(s) {
-				return !Object.prototype.hasOwnProperty.call(horasDialogo.dias, s.dia);
+			var preservados = atual && atual.conhecido && !horasDialogo.removerTudo ? atual.segmentos.filter(function(s) {
+				var diaConfigurado = Object.prototype.hasOwnProperty.call(horasDialogo.dias, s.dia);
+				return (!diaConfigurado || (s.label && horasDialogo.dias[s.dia].length > 0)) &&
+					!horasDialogo.removidos.some(function(r) { return mesmaHora(r, s); });
 			}) : [];
 			var segmentos = preservados.concat(segmentosDiasHoras(horasDialogo.dias));
-			if (!segmentos.length) throw new Error("Não é possível remover todos os horários: a API v2 não confirmou esse comportamento.");
-			return { i: i, segmentos: segmentos, valor: serializarHoras(segmentos) };
+			return { i: i, segmentos: segmentos, valor: segmentos.length ? serializarHoras(segmentos) : ":" };
 		});
-		if (desconhecidos.length && !window.confirm("Os horários existentes dos locais " + desconhecidos.map(function(i) {
-			return document.forms[i]["venue"].value;
-		}).join(", ") + " não puderam ser lidos. Substituir integralmente pode apagar horários existentes. Continuar?")) return;
+		var naoConfirmados = novas.filter(function(novo) {
+			return horarioNaoConfirmado(horarios[novo.i]);
+		});
+		if (naoConfirmados.length) {
+			var naoInterpretaveis = naoConfirmados.filter(function(novo) {
+				return horarios[novo.i] && horarios[novo.i].estado === "nao-interpretavel";
+			});
+			var desconhecidos = naoConfirmados.filter(function(novo) {
+				return !horarios[novo.i] || horarios[novo.i].estado !== "nao-interpretavel";
+			});
+			var mensagens = [];
+			function descreverLocais(lista) {
+				return lista.map(function(novo) { return document.forms[novo.i]["venue"].value; }).join(", ");
+			}
+			if (naoInterpretaveis.length) {
+				var artigoLocais = naoInterpretaveis.length === 1 ? "do local " : "dos locais ";
+				mensagens.push("Os horários existentes " + artigoLocais + descreverLocais(naoInterpretaveis) + " não puderam ser lidos.");
+			}
+			if (desconhecidos.length) {
+				var artigoDesconhecidos = desconhecidos.length === 1 ? "do local " : "dos locais ";
+				mensagens.push("Os horários " + artigoDesconhecidos + descreverLocais(desconhecidos) + " não foram retornados.");
+			}
+			mensagens.push("A substituição integral pode apagar horários existentes. Continuar?");
+			if (!window.confirm(mensagens.join(" "))) return;
+		}
 		novas.forEach(function(novo) {
 			var anterior = horarios[novo.i];
+			if (anterior && anterior.estado === "sem-horarios" && !novo.segmentos.length) return;
 			if (anterior && anterior.conhecido && anterior.valor === novo.valor) return;
-			horarios[novo.i] = { conhecido: true, segmentos: novo.segmentos, valor: novo.valor, pendente: true };
+			horarios[novo.i] = {
+				estado: novo.segmentos.length ? "conhecido" : "sem-horarios",
+				conhecido: true,
+				segmentos: novo.segmentos,
+				valor: novo.valor,
+				pendente: true
+			};
 			atualizarCampoHoras(novo.i);
 			marcarLinhaEditada(novo.i);
 			dojo.byId("result" + novo.i).innerHTML = "";
@@ -1596,6 +1982,94 @@ function inicializarBuscaParent() {
 
 dojo.addOnLoad(inicializarBuscaParent);
 
+function inicializarSugestoesHoras() {
+	if (!document.querySelector("input[name=hours][type=text]")) return;
+	var larguraDropdown = 250;
+	var sugestoes = [
+		{ nome: "Horário comercial", linhas: ["Seg–Sex: 08:00–18:00", "Sáb–Dom: Fechado"],
+			segmentos: [1, 2, 3, 4, 5].map(function(dia) { return { dia: dia, inicio: "0800", fim: "1800" }; }) },
+		{ nome: "Horário administrativo", linhas: ["Seg–Sex: 09:00–12:00, 13:00–17:00", "Sáb: 09:00–13:00, Dom: Fechado"],
+			segmentos: [1, 2, 3, 4, 5].reduce(function(todos, dia) {
+				return todos.concat([{ dia: dia, inicio: "0900", fim: "1200" }, { dia: dia, inicio: "1300", fim: "1700" }]);
+			}, []).concat([{ dia: 6, inicio: "0900", fim: "1300" }]) },
+		{ nome: "Shopping Centers", linhas: ["Seg–Sáb: 10:00–22:00", "Dom: 12:00–21:00, Lojas: 14:00–20:00"],
+			segmentos: [1, 2, 3, 4, 5, 6].map(function(dia) { return { dia: dia, inicio: "1000", fim: "2200" }; })
+				.concat([{ dia: 7, inicio: "1200", fim: "2100" }, { dia: 7, inicio: "1400", fim: "2000", label: "Lojas" }]) }
+	];
+	var results = document.createElement("div"), inputAtivo = null;
+	results.id = "hoursSuggestions";
+	results.className = "chain-search-results visual-results-list";
+	results.style.cssText = "display:none; position:absolute; z-index:1000; width:" + larguraDropdown + "px; max-width:calc(100vw - 16px); max-height:320px; overflow-y:auto; background:#fff; border:1px solid #ccc; box-sizing:border-box;";
+	results.setAttribute("aria-label", "Sugestões de horários");
+	document.body.appendChild(results);
+	function fechar() {
+		results.style.display = "none";
+		if (inputAtivo) inputAtivo.setAttribute("aria-expanded", "false");
+	}
+	sugestoes.forEach(function(sugestao) {
+		var botao = document.createElement("button");
+		botao.type = "button";
+		botao.className = "chain-search-result-item visual-result-item";
+		var conteudo = document.createElement("div");
+		var nome = document.createElement("span");
+		nome.className = "chain-search-result-name visual-item-title";
+		nome.textContent = sugestao.nome;
+		conteudo.appendChild(nome);
+		sugestao.linhas.forEach(function(linha) {
+			var detalhe = document.createElement("div");
+			detalhe.className = "chain-search-result-id visual-item-subtitle";
+			detalhe.textContent = linha;
+			conteudo.appendChild(detalhe);
+		});
+		botao.appendChild(conteudo);
+		botao.addEventListener("click", function() {
+			var input = inputAtivo, indice = indiceLinhaDoInput(input);
+			fechar();
+			if (indice < 0 || input.disabled || input.readOnly) return;
+			var valor = serializarHoras(sugestao.segmentos);
+			var widget = dijit.getEnclosingWidget(input);
+			if (widget) widget.set("value", valor, false);
+			else input.value = valor;
+			verificarAlteracao(input, indice);
+			input.focus();
+		});
+		results.appendChild(botao);
+	});
+	function atualizar(input) {
+		if (inputAtivo && inputAtivo !== input) fechar();
+		inputAtivo = input;
+		input.setAttribute("aria-controls", results.id);
+		if (input.value || input.disabled || input.readOnly) { fechar(); return; }
+		var rect = input.getBoundingClientRect();
+		var larguraDisponivel = Math.max(0, window.innerWidth - 16);
+		var largura = Math.min(larguraDropdown, larguraDisponivel);
+		results.style.width = largura + "px";
+		results.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - largura - 8)) + window.pageXOffset + "px";
+		results.style.top = rect.bottom + window.pageYOffset + "px";
+		results.style.display = "block";
+		input.setAttribute("aria-expanded", "true");
+	}
+	document.addEventListener("focusin", function(event) {
+		if (event.target.name === "hours" && event.target.type === "text") atualizar(event.target);
+		else if (!results.contains(event.target)) fechar();
+	});
+	document.addEventListener("input", function(event) {
+		if (event.target.name === "hours" && event.target.type === "text") atualizar(event.target);
+	});
+	document.addEventListener("click", function(event) {
+		if (event.target !== inputAtivo && !results.contains(event.target)) fechar();
+	});
+	window.addEventListener("scroll", function() {
+		if (inputAtivo && results.style.display !== "none") atualizar(inputAtivo);
+	}, true);
+	window.addEventListener("resize", function() {
+		if (inputAtivo && results.style.display !== "none") atualizar(inputAtivo);
+	});
+	fsqRegistrarMenuEscape(results, function() { return inputAtivo; }, fechar);
+}
+
+dojo.addOnLoad(inicializarSugestoesHoras);
+
 function processarCategoriaBusca(id, nome, icone, focarArvore) {
 	var result = adicionarCategoriaSelecionada(id, nome, icone);
 	mostrarStatusSelecaoCategoria(result, nome);
@@ -2002,6 +2476,12 @@ function configurarBuscaReativaRede() {
 	if (!inputWidget || !inputWidget.textbox || inputWidget.textbox.chainSearchListenersAdded) return;
 	var input = inputWidget.textbox;
 	input.chainSearchListenersAdded = true;
+	fsqRegistrarMenuEscape(dojo.byId("chainsResultsContainer"), function() { return input; }, function() {
+		if (timerBuscaRede) clearTimeout(timerBuscaRede);
+		sequenciaBuscaRede++;
+		if (xhrBuscaRede) { xhrBuscaRede.abort(); xhrBuscaRede = null; }
+		dojo.byId("chainsResultsContainer").style.display = "none";
+	});
 	input.addEventListener("input", function() {
 		debounceBuscarRedePeloNome(inputWidget.get("value"));
 	});
@@ -5325,7 +5805,9 @@ function verificarAlteracao(textbox, i) {
 			} catch (error) {
 				debugLog("⚠️ Horários editados não interpretáveis para a modal:", error.message);
 			}
-			horarios[i] = { conhecido: conhecido, segmentos: segmentos, valor: textbox.value, pendente: true,
+			horarios[i] = {
+				estado: conhecido ? (segmentos.length ? "conhecido" : "sem-horarios") : "nao-interpretavel",
+				conhecido: conhecido, segmentos: segmentos, valor: textbox.value, pendente: true,
 				erro: conhecido ? "" : "Horários não interpretáveis; a API avaliará o valor ao salvar." };
 			atualizarCsvHoras(i);
 			atualizarTooltipHoras(i);
