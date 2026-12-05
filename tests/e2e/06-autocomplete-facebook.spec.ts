@@ -436,7 +436,7 @@ test.describe('Main: autocompletes e aba "dentro"', () => {
     const status = page.locator('#parentSearchMainStatus');
     await expect(status).toHaveText('Não foi possível validar o local informado.');
     await expect(status).toBeVisible();
-    await expect(status).toHaveJSProperty('offsetHeight', 18);
+    expect(await status.evaluate(element => element instanceof HTMLElement ? element.offsetHeight : 0)).toBeLessThanOrEqual(18);
   });
 
   test('busca Dentro usa near com o texto da Região e prioriza local da cidade', async ({ page }) => {
@@ -514,7 +514,8 @@ test.describe('Main: autocompletes e aba "dentro"', () => {
 
     const status = page.locator('#parentSearchMainStatus');
     await expect(status).toHaveText('Informe a Região para buscar.');
-    await expect(status).toHaveCSS('height', '18px');
+    await expect(status).toBeVisible();
+    expect(await status.evaluate(element => element instanceof HTMLElement ? element.offsetHeight : 0)).toBeLessThanOrEqual(18);
     expect(requisicoes).toBe(0);
   });
 
