@@ -271,6 +271,229 @@ test.describe('Edição de horas', () => {
     await expect(input).toHaveValue('shopping');
   });
 
+  test('sugere horas válidas e permite seleção por teclado sem fechar a modal', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await abrirEditor(page);
+    await abrirHoras(page, false);
+    const campo = page.locator('#hoursEditStart');
+    const lista = page.locator('#hoursTimeSuggestions');
+    for (const [valor, esperados] of [
+      ['10', ['10:00', '10:30']],
+      ['1', ['01:00', '01:30', '10:00', '10:30', '11:00', '11:30',
+        '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30',
+        '16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00', '19:30']],
+      ['123', ['12:30', '12:35']],
+      ['94', ['09:40', '09:45']],
+      ['1234', ['12:34']]
+    ] as Array<[string, string[]]>) {
+      await campo.fill(valor);
+      await expect(lista.getByRole('option')).toHaveText(esperados);
+    }
+    await campo.fill('2969');
+    await expect(lista).toBeHidden();
+    await campo.fill('10');
+    await campo.press('ArrowDown');
+    await campo.press('ArrowDown');
+    await campo.press('Enter');
+    await expect(campo).toHaveValue('10:30');
+    await expect(lista).toBeHidden();
+    await campo.fill('94');
+    const bounds = await lista.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(375);
+    await campo.press('Escape');
+    await expect(lista).toBeHidden();
+    await expect(page.locator('#dlg_hours')).toBeVisible();
+    const fim = page.locator('#hoursEditEnd');
+    await campo.fill('10');
+    await expect(campo).toHaveAttribute('aria-expanded', 'true');
+    await fim.fill('2400');
+    await expect(campo).toHaveAttribute('aria-expanded', 'false');
+    await expect(fim).toHaveAttribute('aria-expanded', 'true');
+    await expect(lista.getByRole('option')).toHaveText(['24:00']);
+    await campo.fill('2400');
+    await expect(lista).toBeHidden();
+  });
+
+  test('mantém os controles de edição acessíveis em tela estreita', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await abrirHoras(page, false);
+    for (const selector of ['#hoursEditTab [data-hours-day="7"]', '#hoursEditStart', '#hoursEditEnd',
+      '#hoursEditLabel', '#hoursEditAlwaysOpen', '#hoursEditAdd', '#hoursEditCloseDays']) {
+      const controle = page.locator(selector);
+      await controle.scrollIntoViewIfNeeded();
+      const bounds = await controle.boundingBox();
+      expect(bounds, selector).not.toBeNull();
+      expect(bounds!.x, selector).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width, selector).toBeLessThanOrEqual(375);
+    }
+    const domingo = page.locator('#hoursEditTab [data-hours-day="7"]');
+    await domingo.focus();
+    await page.keyboard.press('Space');
+    await expect(domingo).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Space');
+    await expect(domingo).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('infere madrugada e preserva horário regular ao adicionar rótulo', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: { timeframes: [{
+      days: [1], open: [{ start: '0800', end: '1800' }], segments: []
+    }] } } });
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('checked', true);
+    });
+    await abrirHoras(page, false);
+    await page.locator('#hoursEditTab [data-hours-day="1"]').click();
+    await page.locator('#hoursEditStart').fill('2200');
+    await page.locator('#hoursEditEnd').fill('0230');
+    await page.locator('#hoursEditLabel').fill('Lojas');
+    await page.locator('#hoursEditAdd').click();
+    await expect(page.locator('#hoursContainer')).toContainText('Lojas: 22:00–02:30 (dia seguinte)');
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await expect(page.locator('input[name=hours]').first()).toHaveValue('1,0800,1800;1,2200,+0230,Lojas');
+    let payload: string | null = null;
+    await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
+      payload = route.request().postData();
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        meta: { code: 200 }, response: { woes: [] }
+      } });
+    });
+    await page.evaluate(() => window.salvarVenues());
+    await expect.poll(() => payload).not.toBeNull();
+    expect(new URLSearchParams(payload || '').get('hours')).toBe('1,0800,1800;1,2200,+0230,Lojas');
+  });
+
+  test('aceita horas iguais como 24 horas e rejeita rótulo incompatível', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await abrirHoras(page, false);
+    await page.locator('#hoursEditTab [data-hours-day="1"]').click();
+    await page.locator('#hoursEditStart').fill('08:00');
+    await page.locator('#hoursEditEnd').fill('08:00');
+    await page.locator('#hoursEditLabel').fill('Lojas;outro');
+    await page.locator('#hoursEditAdd').click();
+    await expect(page.locator('#hoursStatus')).toContainText('rótulo não pode conter');
+    await page.locator('#hoursEditLabel').fill('');
+    await page.locator('#hoursEditAdd').click();
+    await expect(page.locator('#hoursContainer')).toContainText('08:00–08:00 (dia seguinte)');
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await expect(page.locator('input[name=hours]').first()).toHaveValue('1,0800,+0800');
+  });
+
+  test('valida virada semanal, adjacência e intervalo de meia-noite a meia-noite', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await abrirHoras(page, false);
+    const dia = (numero: number) => page.locator(`#hoursEditTab [data-hours-day="${numero}"]`);
+    const inicio = page.locator('#hoursEditStart');
+    const fim = page.locator('#hoursEditEnd');
+    const adicionar = page.locator('#hoursEditAdd');
+    await dia(7).click();
+    await inicio.fill('22:00');
+    await fim.fill('02:30');
+    await adicionar.click();
+    await dia(7).click();
+    await dia(1).click();
+    await inicio.fill('01:00');
+    await fim.fill('03:00');
+    await adicionar.click();
+    await expect(page.locator('#hoursStatus')).toContainText('sobrepostos');
+    await inicio.fill('02:30');
+    await adicionar.click();
+    await expect(page.locator('#hoursStatus')).toContainText('adicionado');
+    await dia(1).click();
+    await dia(2).click();
+    await inicio.fill('25:90');
+    await fim.fill('00:00');
+    await adicionar.click();
+    await expect(page.locator('#hoursStatus')).toContainText('inválido');
+    await inicio.fill('00:00');
+    await adicionar.click();
+    await expect(page.locator('#hoursStatus')).toContainText('adicionado');
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await expect(page.locator('input[name=hours]').first()).toHaveValue(
+      '1,0230,0300;2,0000,2400;7,2200,+0230'
+    );
+  });
+
+  test('24/7 bloqueia alterações nas abas e restaura a proposta ao desmarcar', async ({ page }) => {
+    await abrirEditor(page);
+    await abrirHoras(page, false);
+    await page.locator('#hoursEditTab [data-hours-day="2"]').click();
+    await page.locator('#hoursEditStart').fill('0900');
+    await page.locator('#hoursEditEnd').fill('1700');
+    await page.locator('#hoursEditAdd').click();
+    const lista = page.locator('#hoursContainer');
+    await expect(lista).toContainText('09:00–17:00');
+    const sempre = page.getByLabel('Aberto 24/7');
+    await sempre.check();
+    await expect(lista).toContainText('seg–dom');
+    await expect(lista.getByRole('button', { name: /Remover/ }).first()).toBeDisabled();
+    await expect(page.locator('#hoursEditStart')).toBeDisabled();
+    await expect(page.locator('#hoursEditAdd')).toBeDisabled();
+    await page.getByRole('tab', { name: 'Colar' }).click();
+    await expect(page.locator('#hoursPasteNew')).toBeDisabled();
+    await expect(page.locator('#hoursPasteNewButton')).toBeDisabled();
+    await page.getByRole('tab', { name: 'Antiga' }).click();
+    await expect(page.locator('#hoursOldAlwaysOpen')).toBeDisabled();
+    await expect(page.locator('#hoursIntervals button').first()).toBeDisabled();
+    await page.getByRole('tab', { name: 'Editar' }).click();
+    await sempre.uncheck();
+    await expect(lista).toContainText('09:00–17:00');
+    await expect(page.locator('#hoursEditStart')).toBeEnabled();
+    await expect(page.locator('#hoursEditAdd')).toBeEnabled();
+    await page.getByRole('dialog', { name: 'Horas' }).getByLabel('Cancelar').last().click();
+    expect(await page.evaluate(() => window.linhasEditadas)).toEqual([]);
+  });
+
+  test('24/7 confirma remoção de rótulos e substituição de agendas diferentes', async ({ page }) => {
+    await abrirEditor(page, false, { venues: [{
+      id: ids[0], hours: { timeframes: [{
+        days: [1], open: [{ start: '0800', end: '1800' }],
+        segments: [{ start: '1000', end: '1200', label: 'Lojas' }]
+      }] }
+    }] });
+    await abrirHoras(page, false);
+    await page.getByLabel('Aberto 24/7').check();
+    let aviso = '';
+    page.once('dialog', async dialog => { aviso = dialog.message(); await dialog.dismiss(); });
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    expect(aviso).toContain('removerá rótulos');
+    expect(aviso).toContain('agendas diferentes');
+    await expect(page.locator('#dlg_hours')).toBeVisible();
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    const esperado = [1, 2, 3, 4, 5, 6, 7].map(dia => `${dia},0000,2400`).join(';');
+    await expect(page.locator('input[name=hours]').nth(0)).toHaveValue(esperado);
+    await expect(page.locator('input[name=hours]').nth(1)).toHaveValue(esperado);
+    const payloads: string[] = [];
+    await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
+      payloads.push(route.request().postData() || '');
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        meta: { code: 200 }, response: { woes: [] }
+      } });
+    });
+    await page.evaluate(() => window.salvarVenues());
+    await expect.poll(() => payloads.length).toBe(2);
+    expect(payloads.map(payload => new URLSearchParams(payload).get('hours'))).toEqual([esperado, esperado]);
+  });
+
+  test('fechar dia em agendas diferentes preserva demais dias e rótulos', async ({ page }) => {
+    await abrirEditor(page, false, { venues: [{
+      id: ids[0], hours: { timeframes: [{
+        days: [1, 2], open: [{ start: '0800', end: '1800' }],
+        segments: [{ start: '1000', end: '1200', label: 'Lojas' }]
+      }] }
+    }] });
+    await abrirHoras(page, false);
+    await page.locator('#hoursEditTab [data-hours-day="2"]').click();
+    await page.locator('#hoursEditCloseDays').click();
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await expect(page.locator('input[name=hours]').nth(0)).toHaveValue('1,0800,1800;1,1000,1200,Lojas');
+    await expect(page.locator('input[name=hours]').nth(1)).toHaveValue('1,0800,+0230;7,0800,+0230');
+  });
+
   test('mostra horários comuns, remove um grupo e preserva os outros intervalos', async ({ page }) => {
     await abrirEditor(page, false, { respostaHours: { hours: { timeframes: [{
       days: [1, 2, 3, 4, 5, 6], open: [
@@ -328,7 +551,7 @@ test.describe('Edição de horas', () => {
     await aplicarTodos.check();
     await expect(page.locator('#hoursStatus')).toContainText('Configure os dias');
     await expect(lista).toContainText('Nenhum horário comum');
-    await page.locator('input[name=hoursEditDay][value="2"]').check();
+    await page.locator('#hoursEditTab [data-hours-day="2"]').click();
     await page.locator('#hoursEditStart').fill('09:00');
     await page.locator('#hoursEditEnd').fill('17:00');
     await page.getByRole('button', { name: 'Adicionar', exact: true }).filter({ visible: true }).click();
@@ -358,7 +581,7 @@ test.describe('Edição de horas', () => {
     await aplicarTodos.uncheck();
     await expect(page.locator('#hoursStatus')).toContainText('Selecione locais');
     await expect(page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true })).toBeDisabled();
-    await page.getByRole('button', { name: '24/7' }).filter({ visible: true }).click();
+    await page.getByLabel('Aberto 24/7').check();
     await page.getByRole('dialog', { name: 'Horas' }).getByLabel('Cancelar').last().click();
     expect(await page.evaluate(() => window.linhasEditadas)).toEqual([]);
   });
@@ -372,7 +595,8 @@ test.describe('Edição de horas', () => {
     await abrirHoras(page, false);
     await page.getByLabel('Aplicar horário(s) a todos os locais').check();
     await expect(page.locator('#hoursStatus')).toContainText('Configure os dias');
-    await page.getByRole('button', { name: '24/7' }).filter({ visible: true }).click();
+    await page.getByLabel('Aberto 24/7').check();
+    page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
     expect(await page.evaluate(() => window.linhasEditadas)).toEqual([0, 1]);
 
@@ -383,10 +607,10 @@ test.describe('Edição de horas', () => {
     });
     await page.getByLabel('Aplicar horário(s) a todos os locais').check();
     await expect(page.locator('#hoursStatus')).toContainText('Configure os dias');
-    await page.getByRole('button', { name: 'Fechado nos dias selecionados' }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: 'Fechar dias selecionados' }).filter({ visible: true }).click();
     await expect(page.locator('#hoursStatus')).toContainText('Selecione os dias');
-    await page.locator('input[name=hoursEditDay][value="2"]').check();
-    await page.getByRole('button', { name: 'Fechado nos dias selecionados' }).filter({ visible: true }).click();
+    await page.locator('#hoursEditTab [data-hours-day="2"]').click();
+    await page.getByRole('button', { name: 'Fechar dias selecionados' }).filter({ visible: true }).click();
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
     const valores = await page.evaluate(() => window.horarios.map(h => h?.valor));
     expect(valores[0]).not.toContain('2,0000,2400');
@@ -413,13 +637,14 @@ test.describe('Edição de horas', () => {
       } });
     });
     await abrirHoras(page, false);
-    await page.getByRole('button', { name: '24/7' }).filter({ visible: true }).click();
+    await page.getByLabel('Aberto 24/7').check();
     await page.getByLabel('Aplicar horário(s) a todos os locais').check();
     await expect.poll(() => chamada).toBe(true);
     await expect(page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true })).toBeDisabled();
     await expect(page.locator('#hoursContainer')).toContainText('24 horas');
     liberar();
     await expect(page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true })).toBeEnabled();
+    page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
     expect(await page.evaluate(() => window.linhasEditadas)).toEqual([0, 1]);
   });
@@ -1176,7 +1401,7 @@ test.describe('Edição de horas', () => {
     await abrirEditor(page, false, { respostaHours });
     await abrirHoras(page, false);
     await expect(page.locator('#hoursContainer')).toContainText('Lojas: 14:00–20:00');
-    await page.locator('input[name=hoursEditDay][value="7"]').check();
+    await page.locator('#hoursEditTab [data-hours-day="7"]').click();
     await page.locator('#hoursEditStart').fill('12:00');
     await page.locator('#hoursEditEnd').fill('18:00');
     await page.getByRole('button', { name: 'Adicionar', exact: true }).filter({ visible: true }).click();
@@ -1221,7 +1446,7 @@ test.describe('Edição de horas', () => {
       let confirmacoes = 0;
       page.on('dialog', async dialog => { confirmacoes++; await dialog.accept(); });
       await abrirHoras(page, false);
-      await page.locator('input[name=hoursEditDay][value="1"]').check();
+      await page.locator('#hoursEditTab [data-hours-day="1"]').click();
       await page.locator('#hoursEditStart').fill('09:00');
       await page.locator('#hoursEditEnd').fill('17:00');
       await page.getByRole('button', { name: 'Adicionar', exact: true }).filter({ visible: true }).click();
@@ -1254,7 +1479,7 @@ test.describe('Edição de horas', () => {
       w.dijit.byId('selecao0').set('checked', true);
     });
     await abrirHoras(page, false);
-    await page.locator('input[name=hoursEditDay][value="2"]').check();
+    await page.locator('#hoursEditTab [data-hours-day="2"]').click();
     await page.locator('#hoursEditStart').fill('09:00');
     await page.locator('#hoursEditEnd').fill('17:00');
     await page.getByRole('button', { name: 'Adicionar', exact: true }).filter({ visible: true }).click();
@@ -1274,7 +1499,7 @@ test.describe('Edição de horas', () => {
       w.dijit.byId('selecao0').set('checked', true);
     });
     await abrirHoras(page, false);
-    await page.locator('input[name=hoursEditDay][value="2"]').check();
+    await page.locator('#hoursEditTab [data-hours-day="2"]').click();
     await page.locator('#hoursEditStart').fill('09:00');
     await page.locator('#hoursEditEnd').fill('17:00');
     await page.getByRole('button', { name: 'Adicionar', exact: true }).filter({ visible: true }).click();

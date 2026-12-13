@@ -649,6 +649,53 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 #hoursContainer .hours-time {
 	margin-left: auto;
 }
+.hours-editor-days {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+	margin-bottom: 12px;
+}
+.hours-editor-days button {
+	padding: 6px 9px;
+	border: 1px solid #cbd5e1;
+	border-radius: 6px;
+	background: #fff;
+	color: #475569;
+	cursor: pointer;
+}
+.hours-editor-days button[aria-pressed="true"] {
+	background: #2563eb;
+	border-color: #2563eb;
+	color: #fff;
+}
+.hours-editor-days button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+.hours-editor-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+.hours-editor-fields > div {
+	flex: 1 1 110px;
+	min-width: 0;
+}
+.hours-editor-fields input {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 7px 8px;
+	border: 1px solid #cbd5e1;
+	border-radius: 6px;
+	font: inherit;
+}
+.hours-editor-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 12px;
+}
 #treeContainer {
 	clear: both;
 	width: 100%;
