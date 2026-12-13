@@ -649,6 +649,13 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 #hoursContainer .hours-time {
 	margin-left: auto;
 }
+.hours-editor {
+	border: 1px solid #cbd5e1;
+	border-radius: 4px;
+	padding: 8px;
+	box-sizing: border-box;
+	background: #fff;
+}
 .hours-editor-days {
 	display: flex;
 	flex-wrap: wrap;
@@ -668,6 +675,12 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	border-color: #2563eb;
 	color: #fff;
 }
+.hours-editor-days button:not(:disabled):not([aria-pressed="true"]):hover {
+	background: #f1f5f9;
+}
+.hours-editor-days button[aria-pressed="true"]:not(:disabled):hover {
+	background: #1d4ed8;
+}
 .hours-editor-days button:disabled {
 	opacity: 0.5;
 	cursor: default;
@@ -681,20 +694,28 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	flex: 1 1 110px;
 	min-width: 0;
 }
-.hours-editor-fields input {
-	box-sizing: border-box;
-	width: 100%;
-	padding: 7px 8px;
-	border: 1px solid #cbd5e1;
-	border-radius: 6px;
-	font: inherit;
-}
 .hours-editor-actions {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
 	margin-top: 12px;
+}
+.hours-editor-always {
+	margin-top: 12px;
+}
+.hours-mode-toggle {
+	padding: 6px 0;
+	border: 0;
+	background: transparent;
+	color: #315efb;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.hours-mode-toggle:hover,
+.hours-mode-toggle:focus-visible {
+	text-decoration: underline;
 }
 #treeContainer {
 	clear: both;
