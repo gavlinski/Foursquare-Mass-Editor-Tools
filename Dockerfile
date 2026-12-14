@@ -1,4 +1,4 @@
-FROM php:8.5-apache
+FROM php:8.5.13-apache
 
 # Build argument para diferenciar desenvolvimento e produção
 ARG BUILD_ENV=production
@@ -20,7 +20,7 @@ RUN apt-get update \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Instala Composer
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11.3 /usr/bin/composer /usr/bin/composer
 
 # Keep PHP diagnostics in container logs instead of HTTP response bodies.
 COPY docker/php-runtime.ini /usr/local/etc/php/conf.d/99-elio-tools.ini
@@ -58,7 +58,7 @@ RUN if [ "$BUILD_ENV" = "development" ] && [ -f /var/www/html/ssl/localhost.pem 
 WORKDIR /var/www/html
 
 # Instala dependências do Composer (sem interação para CI/CD)
-RUN composer install --no-dev --optimize-autoloader --no-interaction
+RUN composer install --no-dev --no-plugins --no-scripts --optimize-autoloader --no-interaction
 
 # Define permissões corretas
 RUN chown -R www-data:www-data /var/www/html

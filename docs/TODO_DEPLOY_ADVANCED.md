@@ -45,7 +45,7 @@ Implementar suporte para deploy flexível no `deploy.sh` com 5 modos de operaç�
 2. Executa build local (`./build.sh`)
 3. Faz backup no servidor (`/var/backups/4sqmet/`)
 4. Executa `git pull origin refactor-ia` no servidor
-5. Roda `composer install --no-dev`
+5. Roda `composer install --no-dev --no-plugins --no-scripts`
 6. Ajusta permissões e reinicia Apache
 
 **Quando usar:**

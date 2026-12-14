@@ -6,7 +6,7 @@
 
 ## Resumo executivo
 
-A modernização da aplicação está em andamento, não é uma conversão integral para uma nova stack. O backend já exige PHP 8.5 e combina classes PSR-4 em `src/` com páginas PHP procedurais na raiz. O frontend continua híbrido: Dojo Toolkit 1.8 nos fluxos existentes e JavaScript ES6 nos componentes mais novos.
+A modernização da aplicação está em andamento, não é uma conversão integral para uma nova stack. O backend já exige PHP 8.5.13 ou superior e combina classes PSR-4 em `src/` com páginas PHP procedurais na raiz. O frontend continua híbrido: Dojo Toolkit 1.8 nos fluxos existentes e JavaScript ES6 nos componentes mais novos.
 
 Os fluxos centrais de edição em massa foram preservados e ampliados. Em particular, Chains, busca de categorias, importação de locais dentro de um local pai, testes de regressão E2E e automações de CI já fazem parte do projeto. Uma suíte PHPUnit agora cobre as classes PSR-4 e é executada obrigatoriamente no CI. Ainda não há evidência de edição de horários, tema escuro, notificações toast ou virtualização da lista.
 
@@ -33,7 +33,7 @@ A aplicação continuará usando a Foursquare API v2. A ferramenta de edição w
 - **Chains:** busca, edição, seleção de rede primária, integração com CSV e cobertura E2E.
 - **Deploy e CI:** build, validações automatizadas, testes E2E e fluxo de deploy estão configurados; não devem continuar marcados como “próxima milestone”.
 - **Busca/importação aprimoradas:** autocomplete de categoria e importação por local pai foram entregues.
-- **Atualização de runtime:** a versão atual requer PHP 8.5, substituindo a meta antiga de PHP 8.1.
+- **Atualização de runtime:** a versão atual requer PHP 8.5.13 ou superior, substituindo a meta antiga de PHP 8.1.
 - **Base de testes PHP:** PHPUnit configurado, cobertura inicial das classes PSR-4 e execução obrigatória no CI; o primeiro baseline não fixa percentual de cobertura.
 
 As entregas de produto e correções recentes estão detalhadas no [CHANGELOG.md](../../CHANGELOG.md). A análise das diferenças entre APIs está em [API_COMPARISON.md](../api/API_COMPARISON.md).

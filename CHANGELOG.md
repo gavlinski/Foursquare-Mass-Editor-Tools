@@ -23,6 +23,11 @@
 - Expanded browser regression coverage for opening hours, editor layout, responsive behavior, autocomplete, social fields, and venue selection.
 - Updated CI, build inputs, development-container/MCP tooling, and related setup and migration documentation.
 
+**Security Updates:**
+- Raised the minimum PHP version to 8.5.13, updated the container and CI runtime, and disabled exception argument capture and session upload progress.
+- Updated Guzzle to 7.18.0 and `guzzlehttp/psr7` to 2.13.7, and Terser to 5.51.4.
+- Pinned Composer to 2.11.4 in CI and 2.11.3 in the application image; Composer installs now disable plugins and scripts.
+
 ## Version 3.4.0 (2026-10-22)
 
 **UI and Typography:**

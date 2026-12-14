@@ -414,7 +414,7 @@ Etapa 4/6: Pull from Git
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Etapa 5/6: Composer & Permissions
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-1. composer install --no-dev
+1. composer install --no-dev --no-plugins --no-scripts
 2. Ajusta permissões (755/644)
 3. Configura owner (www-data)
 
@@ -476,14 +476,14 @@ git push origin refactor-ia
 Job 1: Lint & Validation (2-3 min)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ✓ Checkout code
-✓ Setup PHP 8.5
+✓ Setup PHP 8.5.13
 ✓ Install Composer
 ✓ PHP Syntax Check (todos os .php)
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Job 2: Tests (2-3 min)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-✓ Setup PHP 8.5
+✓ Setup PHP 8.5.13
 ✓ Run `composer test:ci` (testes unitários PHP; sem limiar de cobertura)
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -685,7 +685,7 @@ ssh root@4sq.eliotools.site "echo 'Conexão OK'"
 ```bash
 # Testa localmente antes do push
 ./build.sh  # Deve completar sem erros
-composer install  # Verifica dependências
+composer install --no-plugins --no-scripts  # Verifica dependências
 find . -name "*.php" -exec php -l {} \;  # Valida sintaxe
 ```
 

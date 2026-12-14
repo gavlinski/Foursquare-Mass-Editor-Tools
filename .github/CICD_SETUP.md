@@ -252,7 +252,7 @@ git push origin v3.1.0
 │     ├─ SSH para servidor                                │
 │     ├─ Cria backup                                       │
 │     ├─ Git pull                                          │
-│     ├─ composer install                                  │
+│     ├─ composer install --no-plugins --no-scripts        │
 │     ├─ bash build.sh (no servidor)                      │
 │     └─ Restart Apache                                    │
 │                                                          │

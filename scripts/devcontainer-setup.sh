@@ -32,7 +32,7 @@ fi
 
 # ── 2. Composer ──────────────────────────────────────────────────────────────
 echo -e "\n${CYAN}📦 Instalando dependências do Composer (incluindo dev)...${NC}"
-composer install --optimize-autoloader --no-interaction
+composer install --optimize-autoloader --no-interaction --no-plugins --no-scripts
 echo -e "${GREEN}✅ Composer: OK${NC}"
 
 # ── 3. Permissões para pastas graváveis ──────────────────────────────────────

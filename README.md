@@ -2,7 +2,7 @@
 
 **Version 3.5.0** - Bulk Opening Hours and Editor Improvements
 
-A comprehensive collection of **Superuser Tools** for Foursquare venues mass/bulk editing and searching, powered by the Foursquare API v2. This project has been **completely modernized** with a hybrid architecture combining modern PHP 8.5 features with legacy compatibility.
+A comprehensive collection of **Superuser Tools** for Foursquare venues mass/bulk editing and searching, powered by the Foursquare API v2. This project has been **completely modernized** with a hybrid architecture combining modern PHP 8.5.13+ features with legacy compatibility.
 
 ## 🚀 Version 3.5.0 Highlights
 
@@ -55,7 +55,7 @@ For the complete release history, see [CHANGELOG.md](CHANGELOG.md).
 ## 🏗️ Architecture
 
 ### Modern Stack
-- **Backend**: PHP 8.5 with strict typing and PSR-4 autoloading
+- **Backend**: PHP 8.5.13+ with strict typing and PSR-4 autoloading
 - **Frontend**: ES6 JavaScript + Dojo Toolkit v1.8.14 (hybrid approach)
 - **API**: Foursquare API v2 with OAuth2 authentication
 - **Infrastructure**: Docker + Apache 2.4 + Composer
@@ -126,7 +126,7 @@ open https://localhost/4sqmet
 ### Manual Setup
 ```bash
 # Install dependencies
-composer install
+composer install --no-plugins --no-scripts
 
 # Configure environment
 cp .env.example .env
@@ -179,8 +179,8 @@ DOJO_FORCE_FALLBACK="false"
 3. Allow application access to your Foursquare account
 
 ### For Development
-- PHP 8.5+
-- Composer 2.x
+- PHP 8.5.13+
+- Composer 2.11.3+
 - Docker (optional but recommended)
 - Git
 
@@ -291,7 +291,7 @@ curl -k "https://localhost/debug/debug_session.php?mode=debug"
 
 ### Migration Status
 
-The original migration from PHP 5.4 to PHP 8.1 is complete; the application runtime now targets PHP 8.5. Google Maps modernization and broader PSR-4 migration continue as separate work.
+The original migration from PHP 5.4 to PHP 8.1 is complete; the application runtime now requires PHP 8.5.13 or newer. Google Maps modernization and broader PSR-4 migration continue as separate work.
 
 **Completed**:
 

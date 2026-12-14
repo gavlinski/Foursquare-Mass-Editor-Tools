@@ -61,7 +61,7 @@ description: Explica os 3 métodos de deploy do projeto — dev.sh (desenvolvime
 │   └─> cd /var/www/4sqmet
 │   └─> git pull origin refactor-ia
 ├─> Etapa 5: Composer & Permissions
-│   └─> composer install --no-dev
+│   └─> composer install --no-dev --no-plugins --no-scripts
 │   └─> chown www-data:www-data
 └─> Etapa 6: Restart Services
     └─> systemctl restart apache2
@@ -230,7 +230,7 @@ git push
 ```bash
 # Testa localmente primeiro
 ./build.sh
-composer install
+composer install --no-plugins --no-scripts
 find . -name "*.php" -exec php -l {} \;
 
 # Se passar, commit e push

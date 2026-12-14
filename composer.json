@@ -3,10 +3,11 @@
     "description": "Foursquare Mass Editor Tools",
     "type": "project",
     "require": {
-        "php": ">=8.5",
+        "php": ">=8.5.13",
         "monolog/monolog": "^3.0",
         "vlucas/phpdotenv": "^5.5",
-        "guzzlehttp/guzzle": "^7.16"
+        "guzzlehttp/guzzle": "^7.16.5",
+        "guzzlehttp/psr7": "^2.13.4"
     },
     "autoload": {
         "psr-4": {
