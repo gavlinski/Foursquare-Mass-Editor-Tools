@@ -347,6 +347,83 @@ test.describe('Edição de horas', () => {
     await expect(inicio).toHaveValue('');
   });
 
+  test('compacta a modal e sobrepõe sugestões sem deslocar controles', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await abrirHoras(page, false);
+    const dialog = page.locator('#dlg_hours');
+    const inicio = page.locator('#hoursEditStart');
+    const lista = page.locator('#hoursTimeSuggestions');
+    const controle = page.locator('#hoursEditAdd');
+    const antes = await dialog.boundingBox();
+    const acaoAntes = await controle.boundingBox();
+    expect(antes!.width).toBeCloseTo(372, 0);
+    const campos = await Promise.all(['#hoursEditStart', '#hoursEditEnd', '#hoursEditLabel']
+      .map(selector => page.locator(selector).boundingBox()));
+    expect(campos.every(Boolean)).toBe(true);
+    expect(Math.max(...campos.map(box => box!.y)) - Math.min(...campos.map(box => box!.y))).toBeLessThan(2);
+    const linha = await page.locator('#hoursEditAlwaysOpen').boundingBox();
+    expect(Math.abs(linha!.y + linha!.height / 2 - acaoAntes!.y - acaoAntes!.height / 2)).toBeLessThan(3);
+    const gaps = await page.evaluate(() => {
+      const box = (id: string) => document.getElementById(id)!.closest('.dijitButton')!.getBoundingClientRect();
+      return {
+        editar: box('hoursEditAdd').left - box('hoursEditCloseDays').right,
+        confirmar: box('cancelHoursButton').left - box('applyHoursButton').right
+      };
+    });
+    expect(gaps.editar).toBeCloseTo(gaps.confirmar, 0);
+    await page.locator('#hoursEditTab [data-hours-day="1"]').click();
+    await page.locator('#hoursEditEnd').fill('17:00');
+    await inicio.fill('12');
+    const depois = await dialog.boundingBox();
+    const acaoDepois = await controle.boundingBox();
+    const sugestoes = await lista.boundingBox();
+    const campo = await inicio.locator('xpath=ancestor::div[contains(@class,"dijitTextBox")]').boundingBox();
+    expect(depois).toEqual(antes);
+    expect(acaoDepois).toEqual(acaoAntes);
+    expect(Math.abs(sugestoes!.x - campo!.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(sugestoes!.width - campo!.width)).toBeLessThanOrEqual(1);
+    expect(sugestoes!.y).toBeGreaterThanOrEqual(campo!.y + campo!.height - 1);
+    expect(sugestoes!.y).toBeLessThan(linha!.y + linha!.height);
+    expect(sugestoes!.y + sugestoes!.height).toBeGreaterThan(linha!.y);
+    await controle.click();
+    await expect(lista).toBeHidden();
+    await expect(page.locator('#hoursStatus')).toContainText('adicionado');
+    await expect(page.locator('#hoursContainer')).toContainText('12:00–17:00');
+  });
+
+  test('ajusta área de colagem e status ao padrão das outras modais', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await abrirHoras(page, false);
+    const alternar = page.locator('#hoursModeToggle');
+    await expect(alternar).toHaveText('Alternar para o modo de copiar e colar os horários.');
+    await expect(page.locator('#hoursEditor #hoursModeToggle')).toBeVisible();
+    await alternar.click();
+    const campo = page.locator('#hoursPasteNew');
+    const label = page.locator('label[for="hoursPasteNew"]');
+    await expect(campo).toHaveAttribute('placeholder', 'seg-sex 08:00-12:00, 13:00-22:00');
+    await expect(campo).toHaveValue('');
+    const bounds = await campo.boundingBox();
+    const labelBounds = await label.boundingBox();
+    expect(labelBounds!.y + labelBounds!.height).toBeLessThan(bounds!.y);
+    expect(await campo.evaluate(element => getComputedStyle(element).resize)).toBe('none');
+    const caixa = await page.locator('.hours-paste-field').boundingBox();
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(caixa!.x + caixa!.width + 1);
+    const check = await page.locator('#hoursEditAlwaysOpen').boundingBox();
+    const importar = await page.locator('#hoursPasteNewButton').boundingBox();
+    expect(Math.abs(check!.y + check!.height / 2 - importar!.y - importar!.height / 2)).toBeLessThan(3);
+    await campo.click({ position: { x: 15, y: 8 } });
+    await expect(campo).toBeFocused();
+    await campo.fill('seg 09:00-17:00');
+    await page.locator('#hoursPasteNewButton').click();
+    await expect(page.locator('#hoursStatus')).toHaveClass(/is-success/);
+    await campo.fill('texto inválido');
+    await page.locator('#hoursPasteNewButton').click();
+    await expect(page.locator('#hoursStatus')).toHaveClass(/is-error/);
+    await campo.fill('');
+    await expect(campo).toHaveValue('');
+  });
+
   test('mantém sugestões na viewport quando falta espaço abaixo', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 420 });
     await abrirEditor(page, false, { respostaHours: { hours: {} } });
@@ -467,6 +544,29 @@ test.describe('Edição de horas', () => {
     await expect(domingo).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Space');
     await expect(domingo).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('acomoda ações e campos em viewport menor que a largura da modal', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await abrirHoras(page, false);
+    const dialog = page.locator('#dlg_hours');
+    const modal = await dialog.boundingBox();
+    expect(modal!.width).toBeLessThanOrEqual(320 - 22);
+    for (const selector of ['#hoursEditStart', '#hoursEditEnd', '#hoursEditLabel', '#hoursEditAlwaysOpen',
+      '#hoursEditCloseDays', '#hoursEditAdd', '#hoursModeToggle']) {
+      const bounds = await page.locator(selector).boundingBox();
+      expect(bounds, selector).not.toBeNull();
+      expect(bounds!.x, selector).toBeGreaterThanOrEqual(modal!.x);
+      expect(bounds!.x + bounds!.width, selector).toBeLessThanOrEqual(modal!.x + modal!.width);
+    }
+    await page.locator('#hoursModeToggle').click();
+    for (const selector of ['#hoursPasteNew', '#hoursEditAlwaysOpen', '#hoursPasteNewButton']) {
+      const bounds = await page.locator(selector).boundingBox();
+      expect(bounds, selector).not.toBeNull();
+      expect(bounds!.x, selector).toBeGreaterThanOrEqual(modal!.x);
+      expect(bounds!.x + bounds!.width, selector).toBeLessThanOrEqual(modal!.x + modal!.width);
+    }
   });
 
   test('infere madrugada e preserva horário regular ao adicionar rótulo', async ({ page }) => {

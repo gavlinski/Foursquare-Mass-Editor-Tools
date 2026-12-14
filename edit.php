@@ -472,7 +472,7 @@ foreach ($file as $f) {
     <div id="venueChainIndex" class="dialog-state"></div><div id="chainsIds" class="dialog-state"></div><div id="chainsLogos" class="dialog-state"></div>
 </div>
 <!-- Janela de edição dos horários -->
-<div data-dojo-type="dijit.Dialog" id="dlg_hours" data-dojo-props='title:"Horas"' style="display:none; width: 540px; max-width: calc(100vw - 24px);">
+<div data-dojo-type="dijit.Dialog" id="dlg_hours" data-dojo-props='title:"Horas"' style="display:none; width: 372px; max-width: calc(100vw - 24px);">
     <div class="dijitDialogPaneContentArea">
         <div id="hoursContainer" aria-label="Horários configurados"></div>
         <div id="hoursEditor" class="hours-editor">
@@ -494,29 +494,38 @@ foreach ($file as $f) {
                     <div><label for="hoursEditLabel" class="chain-search-label">Rótulo (opcional)</label>
                         <input id="hoursEditLabel" data-dojo-type="dijit.form.TextBox" type="text" autocomplete="off" placeholder="Ex.: Lojas" style="width:100%; box-sizing:border-box;"></div>
                 </div>
-                <div class="hours-editor-actions">
-                    <button id="hoursEditCloseDays" data-dojo-type="dijit.form.Button" type="button" onclick="fecharDiasHoras()">Fechar</button>
-                    <button id="hoursEditAdd" data-dojo-type="dijit.form.Button" type="button" onclick="adicionarIntervaloHoras()">Adicionar</button>
-                </div>
             </div>
             <div id="hoursPasteTab" hidden>
-                <label for="hoursPasteNew">Colar horários</label>
-                <textarea id="hoursPasteNew" data-dojo-type="dijit.form.SimpleTextarea" rows="4" style="display:block; width:100%; box-sizing:border-box;" placeholder="seg–sex 08:00–12:00, 13:00–22:00"></textarea>
-                <p><button id="hoursPasteNewButton" data-dojo-type="dijit.form.Button" type="button" onclick="colarHoras()">Importar</button></p>
+                <label for="hoursPasteNew" class="chain-search-label">Colar horários</label>
+                <div class="hours-paste-field">
+                    <textarea id="hoursPasteNew" data-dojo-type="dijit.form.SimpleTextarea" rows="4" style="display:block; width:100%; box-sizing:border-box; resize:none; height: 64.5px;"></textarea>
+                </div>
             </div>
-            <div class="hours-editor-always">
-                <input id="hoursEditAlwaysOpen" data-dojo-type="dijit.form.CheckBox" data-dojo-props="onChange:function(value){ alternarHoras24(value); }">
-                <label for="hoursEditAlwaysOpen">Aberto 24/7</label>
+            <div class="hours-editor-actions">
+                <span class="hours-editor-always">
+                    <input id="hoursEditAlwaysOpen" data-dojo-type="dijit.form.CheckBox" data-dojo-props="onChange:function(value){ alternarHoras24(value); }">
+                    <label for="hoursEditAlwaysOpen">Aberto 24/7</label>
+                </span>
+                <span id="hoursManualActions" class="hours-action-buttons">
+                    <button id="hoursEditCloseDays" data-dojo-type="dijit.form.Button" type="button" onclick="fecharDiasHoras()" style="margin:0;">Fechar</button>
+                    <button id="hoursEditAdd" data-dojo-type="dijit.form.Button" type="button" onclick="adicionarIntervaloHoras()" style="margin:0;">Adicionar</button>
+                </span>
+                <span id="hoursPasteActions" class="hours-action-buttons" hidden>
+                    <button id="hoursPasteNewButton" data-dojo-type="dijit.form.Button" type="button" onclick="colarHoras()" style="margin:0;">Importar</button>
+                </span>
             </div>
+            <hr class="hours-editor-divider">
+            <button id="hoursModeToggle" class="hours-mode-toggle" type="button" aria-controls="hoursEditTab hoursPasteTab" onclick="alternarModoHoras()"></button>
         </div>
-        <button id="hoursModeToggle" class="hours-mode-toggle" type="button" aria-controls="hoursEditTab hoursPasteTab" onclick="alternarModoHoras()"></button>
-        <p id="hoursStatus" role="status" aria-live="polite"></p>
-        <div class="editAllCheckbox">
+        <div id="hoursStatus" class="chain-search-status" role="status" aria-live="polite"></div>
+        <div class="editAllCheckbox hours-editor-edit-all">
             <input id="editAllHoursCheckbox" data-dojo-type="dijit.form.CheckBox" data-dojo-props="onChange:function(){ atualizarEscopoHoras(); }">
             <label for="editAllHoursCheckbox">Aplicar horário(s) a todos os locais</label>
         </div>
-        <button id="applyHoursButton" data-dojo-type="dijit.form.Button" type="button" onclick="aplicarHoras()">OK</button>
-        <button data-dojo-type="dijit.form.Button" type="button" onclick="dijit.byId('dlg_hours').hide()">Cancelar</button>
+        <div class="hours-dialog-actions">
+            <button id="applyHoursButton" data-dojo-type="dijit.form.Button" type="button" onclick="aplicarHoras()" style="margin:0;">OK</button>
+            <button id="cancelHoursButton" data-dojo-type="dijit.form.Button" type="button" onclick="dijit.byId('dlg_hours').hide()" style="margin:0;">Cancelar</button>
+        </div>
     </div>
 </div>
 <!-- Barra de Progresso ao Salvar -->

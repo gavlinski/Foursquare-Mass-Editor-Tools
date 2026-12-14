@@ -1207,8 +1207,10 @@ function carregarHorarioVenue(i, token) {
 	return requisicao.promessa;
 }
 
-function statusHoras(mensagem) {
-	dojo.byId("hoursStatus").textContent = mensagem;
+function statusHoras(mensagem, tipo) {
+	var status = dojo.byId("hoursStatus");
+	status.textContent = mensagem;
+	status.className = "chain-search-status" + (tipo ? " is-" + tipo : "");
 }
 
 function diasSelecionadosHoras() {
@@ -1261,23 +1263,23 @@ function lerHorarioEditor(texto, fim) {
 }
 
 function inicializarEditorHoras() {
+	// SimpleTextarea recria o elemento e descarta o placeholder nativo.
+	dojo.byId("hoursPasteNew").setAttribute("placeholder", "seg-sex 08:00-12:00, 13:00-22:00");
 	document.querySelectorAll('#hoursEditTab [data-hours-day]').forEach(function(botao) {
 		botao.addEventListener("click", function() {
 			botao.setAttribute("aria-pressed", botao.getAttribute("aria-pressed") === "true" ? "false" : "true");
 		});
 	});
 	var inputs = [dojo.byId("hoursEditStart"), dojo.byId("hoursEditEnd")];
-	var lista = document.createElement("div"), ativo = null, indice = -1, ponteiroAtivo = false;
-	var campos = document.querySelector(".hours-editor-fields");
+	var lista = document.createElement("div"), ativo = null, indice = -1;
 	lista.id = "hoursTimeSuggestions";
 	lista.className = "chain-search-results visual-results-list";
 	lista.setAttribute("role", "listbox");
 	lista.setAttribute("aria-label", "Sugestões de horário");
-	lista.style.cssText = "display:none; position:absolute; z-index:2000; width:160px; max-width:calc(100vw - 16px); max-height:180px; margin:0;";
+	lista.style.cssText = "display:none; position:absolute; z-index:2000; box-sizing:border-box; max-width:calc(100vw - 16px); max-height:180px; margin:0;";
 	document.body.appendChild(lista);
 	function fechar() {
 		lista.style.display = "none";
-		if (!ponteiroAtivo) campos.style.marginBottom = "";
 		if (ativo) {
 			ativo.setAttribute("aria-expanded", "false");
 			ativo.removeAttribute("aria-activedescendant");
@@ -1286,8 +1288,8 @@ function inicializarEditorHoras() {
 	}
 	function posicionar() {
 		if (!ativo || lista.style.display === "none") return;
-		var rect = ativo.getBoundingClientRect();
-		var largura = Math.min(160, Math.max(0, window.innerWidth - 16));
+		var rect = dijit.byId(ativo.id).domNode.getBoundingClientRect();
+		var largura = Math.min(rect.width, Math.max(0, window.innerWidth - 16));
 		lista.style.width = largura + "px";
 		lista.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - largura - 8)) + window.pageXOffset + "px";
 		lista.style.maxHeight = "180px";
@@ -1299,7 +1301,6 @@ function inicializarEditorHoras() {
 		altura = lista.offsetHeight;
 		var topo = abaixo ? rect.bottom : rect.top - altura;
 		lista.style.top = topo + window.pageYOffset + "px";
-		campos.style.marginBottom = topo === rect.bottom ? altura + "px" : "";
 	}
 	function escolher(valor) {
 		ativo.value = valor;
@@ -1369,17 +1370,8 @@ function inicializarEditorHoras() {
 	document.addEventListener("focusin", function(event) {
 		if (inputs.indexOf(event.target) === -1 && !lista.contains(event.target)) fechar();
 	});
-	document.addEventListener("pointerdown", function() {
-		ponteiroAtivo = lista.style.display !== "none";
-	}, true);
 	document.addEventListener("click", function(event) {
 		if (inputs.indexOf(event.target) === -1 && !lista.contains(event.target)) fechar();
-		ponteiroAtivo = false;
-		if (lista.style.display === "none") campos.style.marginBottom = "";
-	});
-	document.addEventListener("pointercancel", function() {
-		ponteiroAtivo = false;
-		if (lista.style.display === "none") campos.style.marginBottom = "";
 	});
 	window.addEventListener("scroll", posicionar, true);
 	window.addEventListener("resize", posicionar);
@@ -1480,7 +1472,7 @@ function desenharHoras() {
 		remover.onclick = function() {
 			grupo.itens.forEach(removerItemHora);
 			desenharHoras();
-			statusHoras("Horário removido da proposta.");
+			statusHoras("Horário removido da proposta.", "success");
 		};
 		linha.appendChild(dias);
 		linha.appendChild(intervalo);
@@ -1546,8 +1538,10 @@ function alternarModoHoras(colar) {
 	if (typeof colar !== "boolean") colar = dojo.byId("hoursPasteTab").hidden;
 	dojo.byId("hoursEditTab").hidden = colar;
 	dojo.byId("hoursPasteTab").hidden = !colar;
+	dojo.byId("hoursManualActions").hidden = colar;
+	dojo.byId("hoursPasteActions").hidden = !colar;
 	dojo.byId("hoursModeToggle").textContent = colar ? "Voltar a adicionar os horários manualmente." :
-		"Ou, se tiver os horários em mãos, você pode simplesmente copiar e colar.";
+		"Alternar para o modo de copiar e colar os horários.";
 }
 
 function abrirEditorHoras() {
@@ -1586,17 +1580,17 @@ function adicionarIntervaloHoras() {
 		horasDialogo.dias = novo;
 		horasDialogo.removerTudo = false;
 		desenharHoras();
-		statusHoras("Intervalo adicionado.");
-	} catch (error) { statusHoras(error.message); }
+		statusHoras("Intervalo adicionado.", "success");
+	} catch (error) { statusHoras(error.message, "error"); }
 }
 
 function fecharDiasHoras() {
 	var dias = diasSelecionadosHoras();
-	if (!dias.length) { statusHoras("Selecione os dias que estarão fechados."); return; }
+	if (!dias.length) { statusHoras("Selecione os dias que estarão fechados.", "error"); return; }
 	dias.forEach(function(dia) { horasDialogo.dias[dia] = []; });
 	horasDialogo.removerTudo = false;
 	desenharHoras();
-	statusHoras("Dias marcados como fechados.");
+	statusHoras("Dias marcados como fechados.", "success");
 }
 
 function atualizarControlesHoras24(ativo) {
@@ -1631,7 +1625,7 @@ function alternarHoras24(ativo) {
 	}
 	atualizarControlesHoras24(ativo);
 	desenharHoras();
-	statusHoras(ativo ? "Funcionamento 24 horas todos os dias." : "Proposta anterior restaurada.");
+	statusHoras(ativo ? "Funcionamento 24 horas todos os dias." : "Proposta anterior restaurada.", "success");
 }
 
 function colarHoras() {
@@ -1642,7 +1636,7 @@ function colarHoras() {
 			horasDialogo.removidos = [];
 			horasDialogo.removerTudo = true;
 			desenharHoras();
-			statusHoras("Remoção de todos os horários configurada.");
+			statusHoras("Remoção de todos os horários configurada.", "success");
 			return;
 		}
 		var segmentos = lerTextoHorasColados(texto), dias = {};
@@ -1650,8 +1644,8 @@ function colarHoras() {
 		horasDialogo.dias = dias;
 		horasDialogo.removerTudo = false;
 		desenharHoras();
-		statusHoras("Horários importados. Confira antes de aplicar.");
-	} catch (error) { statusHoras(error.message); }
+		statusHoras("Horários importados. Confira antes de aplicar.", "success");
+	} catch (error) { statusHoras(error.message, "error"); }
 }
 
 function aplicarHoras() {
@@ -1723,7 +1717,7 @@ function aplicarHoras() {
 			dojo.byId("result" + novo.i).innerHTML = "";
 		});
 		dijit.byId("dlg_hours").hide();
-	} catch (error) { statusHoras(error.message); }
+	} catch (error) { statusHoras(error.message, "error"); }
 }
 
 function xmlhttpRequest(metodo, endpoint, acao, dados, i, callbacks) {
