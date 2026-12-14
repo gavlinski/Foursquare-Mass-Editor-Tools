@@ -507,11 +507,23 @@ foreach ($file as $f) {
                     <label for="hoursEditAlwaysOpen">Aberto 24/7</label>
                 </span>
                 <span id="hoursManualActions" class="hours-action-buttons">
-                    <button id="hoursEditCloseDays" data-dojo-type="dijit.form.Button" type="button" onclick="fecharDiasHoras()" style="margin:0;">Fechar</button>
-                    <button id="hoursEditAdd" data-dojo-type="dijit.form.Button" type="button" onclick="adicionarIntervaloHoras()" style="margin:0;">Adicionar</button>
+                    <div id="hoursEditAdd" data-dojo-type="dijit.form.ComboButton" data-dojo-props="optionsTitle:'Ações de horários', onClick:function(){ adicionarIntervaloHoras(); }" style="margin:0;">
+                        <span>Adicionar</span>
+                        <div data-dojo-type="dijit.Menu" data-dojo-props="autoFocus:true">
+                            <div data-dojo-type="dijit.MenuItem" data-dojo-props="onClick:function(){ adicionarIntervaloHoras(); }">Adicionar</div>
+                            <div id="hoursEditCloseDays" data-dojo-type="dijit.MenuItem" data-dojo-props="onClick:function(){ fecharDiasHoras(); }">Fechar</div>
+                            <div data-dojo-type="dijit.MenuItem" data-dojo-props="iconClass:'dijitEditorIcon dijitEditorIconPaste', onClick:function(){ alternarModoHoras(true); }">Colar</div>
+                        </div>
+                    </div>
                 </span>
                 <span id="hoursPasteActions" class="hours-action-buttons" hidden>
-                    <button id="hoursPasteNewButton" data-dojo-type="dijit.form.Button" type="button" onclick="colarHoras()" style="margin:0;">Importar</button>
+                    <div id="hoursPasteNewButton" data-dojo-type="dijit.form.ComboButton" data-dojo-props="optionsTitle:'Ações de horários', onClick:function(){ colarHoras(); }" style="margin:0;">
+                        <span>Importar</span>
+                        <div data-dojo-type="dijit.Menu" data-dojo-props="autoFocus:true">
+                            <div data-dojo-type="dijit.MenuItem" data-dojo-props="onClick:function(){ colarHoras(); }">Importar</div>
+                            <div data-dojo-type="dijit.MenuItem" data-dojo-props="iconClass:'dijitIcon dijitIconEdit', onClick:function(){ alternarModoHoras(false); }">Editar</div>
+                        </div>
+                    </div>
                 </span>
             </div>
             <hr class="hours-editor-divider">

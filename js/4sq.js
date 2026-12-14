@@ -1,6 +1,7 @@
 dojo.require("dijit.ProgressBar");
 dojo.require("dijit.Dialog");
 dojo.require("dijit.form.Button");
+dojo.require("dijit.form.ComboButton");
 dojo.require("dijit.form.CheckBox");
 dojo.require("dijit.form.TextBox");
 dojo.require("dijit.form.SimpleTextarea");
@@ -1599,6 +1600,9 @@ function atualizarControlesHoras24(ativo) {
 	});
 	["hoursEditStart", "hoursEditEnd", "hoursEditLabel", "hoursPasteNew", "hoursEditAdd", "hoursEditCloseDays", "hoursPasteNewButton"].forEach(function(id) {
 		dijit.byId(id).set("disabled", ativo);
+	});
+	["hoursEditAdd", "hoursPasteNewButton"].forEach(function(id) {
+		dijit.byId(id).titleNode.setAttribute("aria-disabled", String(ativo));
 	});
 }
 
