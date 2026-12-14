@@ -1,5 +1,28 @@
 # Changelog
 
+## Version 3.5.0 (2026-12-14)
+
+**Bulk Opening-Hours Editing:**
+- Added an opening-hours field to venue editing, with readable schedule tooltips and support in CSV import, editing, and export.
+- Added a bulk editor with manual and paste modes for API-format segments and Portuguese or English day/time groups.
+- Supported multiple daily intervals, overnight hours, explicitly closed days, optional segment labels, and 24/7 schedules.
+- Added schedule presets, time suggestions, a clear action, keyboard dismissal, and mode switching that keeps drafts and proposals.
+- Added selected-venue or all-eligible targeting, current-schedule previews, and preservation of unaffected days and named segments.
+- Retrieved `/hours` when venue data lacks an interpretable schedule; distinguished confirmed empty schedules from unknown or unsupported data.
+- Validated pasted schedules and required confirmation before replacing different schedules or removing existing labels.
+
+**Editor Usability:**
+- Added inclusive range selection to mark or unmark groups of venues.
+- Added dynamic input-width fitting and improved responsive layouts for the session status bar and editor action tray.
+- Added cached parent-place name tooltips.
+- Improved editor controls, layout transitions, and regression coverage for responsive behavior.
+
+**Data Handling and Quality:**
+- Normalized Facebook, Twitter/X, and Instagram URLs/usernames when loading, editing, and saving venue data.
+- Added PHPUnit coverage for the API, configuration, and session-management classes, including injectable clients and environment configuration.
+- Expanded browser regression coverage for opening hours, editor layout, responsive behavior, autocomplete, social fields, and venue selection.
+- Updated CI, build inputs, development-container/MCP tooling, and related setup and migration documentation.
+
 ## Version 3.4.0 (2026-10-22)
 
 **UI and Typography:**
