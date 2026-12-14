@@ -668,6 +668,7 @@ a[href="https://github.com/sponsors/gavlinski"]:focus-visible svg {
 	border-radius: 6px;
 	background: #fff;
 	color: #475569;
+	font: inherit;
 	cursor: pointer;
 }
 .hours-editor-days button[aria-pressed="true"] {

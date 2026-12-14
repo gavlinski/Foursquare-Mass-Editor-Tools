@@ -472,7 +472,39 @@ foreach ($file as $f) {
     <div id="venueChainIndex" class="dialog-state"></div><div id="chainsIds" class="dialog-state"></div><div id="chainsLogos" class="dialog-state"></div>
 </div>
 <!-- Janela de edição dos horários -->
-<div data-dojo-type="dijit.Dialog" id="dlg_hours" data-dojo-props='title:"Horas"' style="display:none; width: 372px; max-width: calc(100vw - 24px);">
+<!-- Modelos do Dijit com ajustes inline limitados aos controles de horários. -->
+<script type="text/html" id="hoursComboTemplate">
+    <table class="dijit dijitReset dijitInline dijitLeft" cellspacing="0" cellpadding="0" role="presentation">
+        <tbody role="presentation"><tr role="presentation">
+            <td class="dijitReset dijitStretch dijitButtonNode" data-dojo-attach-point="buttonNode" data-dojo-attach-event="ondijitclick:_onClick,onkeypress:_onButtonKeyPress">
+                <div id="${id}_button" class="dijitReset dijitButtonContents" data-dojo-attach-point="titleNode" role="button" aria-labelledby="${id}_label">
+                    <div class="dijitReset dijitInline dijitIcon" data-dojo-attach-point="iconNode" role="presentation"></div>
+                    <div class="dijitReset dijitInline dijitButtonText" id="${id}_label" data-dojo-attach-point="containerNode" role="presentation"></div>
+                </div>
+            </td>
+            <td id="${id}_arrow" class="dijitReset dijitRight dijitButtonNode dijitArrowButton" data-dojo-attach-point="_popupStateNode,focusNode,_buttonNode" data-dojo-attach-event="onkeypress:_onArrowKeyPress" title="${optionsTitle}" role="button" aria-haspopup="true" style="padding-right:2px;">
+                <div class="dijitReset dijitArrowButtonInner" role="presentation"></div>
+                <div class="dijitReset dijitArrowButtonChar" role="presentation">&#9660;</div>
+            </td>
+            <td style="display:none !important;"><input ${!nameAttrSetting} type="${type}" value="${value}" data-dojo-attach-point="valueNode" aria-hidden="true"></td>
+        </tr></tbody>
+    </table>
+</script>
+<script type="text/html" id="hoursMenuItemTemplate">
+    <tr class="dijitReset dijitMenuItem" data-dojo-attach-point="focusNode" role="menuitem" tabindex="-1">
+        <td class="dijitReset dijitMenuItemIconCell" role="presentation" style="display:none;">
+            <img src="${_blankGif}" alt="" class="dijitIcon dijitMenuItemIcon" data-dojo-attach-point="iconNode" style="display:none;">
+        </td>
+        <td class="dijitReset dijitMenuItemLabel" colspan="2" data-dojo-attach-point="containerNode" style="padding:4px 4px 4px 6px !important;"></td>
+        <td class="dijitReset dijitMenuItemAccelKey" style="display:none;" data-dojo-attach-point="accelKeyNode"></td>
+        <td class="dijitReset dijitMenuArrowCell" role="presentation">
+            <div data-dojo-attach-point="arrowWrapper" style="visibility:hidden;">
+                <img src="${_blankGif}" alt="" class="dijitMenuExpand"><span class="dijitMenuExpandA11y">+</span>
+            </div>
+        </td>
+    </tr>
+</script>
+<div data-dojo-type="dijit.Dialog" id="dlg_hours" data-dojo-props='title:"Horas"' style="display:none; width: 373px; max-width: calc(100vw - 24px);">
     <div class="dijitDialogPaneContentArea">
         <div id="hoursContainer" aria-label="Horários configurados"></div>
         <div id="hoursEditor" class="hours-editor">
@@ -507,21 +539,23 @@ foreach ($file as $f) {
                     <label for="hoursEditAlwaysOpen">Aberto 24/7</label>
                 </span>
                 <span id="hoursManualActions" class="hours-action-buttons">
-                    <div id="hoursEditAdd" data-dojo-type="dijit.form.ComboButton" data-dojo-props="optionsTitle:'Ações de horários', onClick:function(){ adicionarIntervaloHoras(); }" style="margin:0;">
+                    <div id="hoursEditAdd" data-dojo-type="dijit.form.ComboButton" data-dojo-props="templateString:dojo.byId('hoursComboTemplate').innerHTML, optionsTitle:'Ações de horários', onClick:function(){ adicionarIntervaloHoras(); }" style="margin:0;">
                         <span>Adicionar</span>
                         <div data-dojo-type="dijit.Menu" data-dojo-props="autoFocus:true">
-                            <div data-dojo-type="dijit.MenuItem" data-dojo-props="onClick:function(){ adicionarIntervaloHoras(); }">Adicionar</div>
-                            <div id="hoursEditCloseDays" data-dojo-type="dijit.MenuItem" data-dojo-props="onClick:function(){ fecharDiasHoras(); }">Fechar</div>
-                            <div data-dojo-type="dijit.MenuItem" data-dojo-props="iconClass:'dijitEditorIcon dijitEditorIconPaste', onClick:function(){ alternarModoHoras(true); }">Colar</div>
+                            <div id="hoursEditCloseDays" data-dojo-type="dijit.MenuItem" data-dojo-props="templateString:dojo.byId('hoursMenuItemTemplate').innerHTML, onClick:function(){ fecharDiasHoras(); }">Fechar</div>
+                            <div data-dojo-type="dijit.MenuItem" data-dojo-props="templateString:dojo.byId('hoursMenuItemTemplate').innerHTML, onClick:function(){ limparRascunhoHoras(); }">Limpar</div>
+                            <div data-dojo-type="dijit.MenuSeparator"></div>
+                            <div data-dojo-type="dijit.MenuItem" data-dojo-props="templateString:dojo.byId('hoursMenuItemTemplate').innerHTML, onClick:function(){ alternarModoHoras(true); }">Colar</div>
                         </div>
                     </div>
                 </span>
                 <span id="hoursPasteActions" class="hours-action-buttons" hidden>
-                    <div id="hoursPasteNewButton" data-dojo-type="dijit.form.ComboButton" data-dojo-props="optionsTitle:'Ações de horários', onClick:function(){ colarHoras(); }" style="margin:0;">
+                    <div id="hoursPasteNewButton" data-dojo-type="dijit.form.ComboButton" data-dojo-props="templateString:dojo.byId('hoursComboTemplate').innerHTML, optionsTitle:'Ações de horários', onClick:function(){ colarHoras(); }" style="margin:0;">
                         <span>Importar</span>
                         <div data-dojo-type="dijit.Menu" data-dojo-props="autoFocus:true">
-                            <div data-dojo-type="dijit.MenuItem" data-dojo-props="onClick:function(){ colarHoras(); }">Importar</div>
-                            <div data-dojo-type="dijit.MenuItem" data-dojo-props="iconClass:'dijitIcon dijitIconEdit', onClick:function(){ alternarModoHoras(false); }">Editar</div>
+                            <div data-dojo-type="dijit.MenuItem" data-dojo-props="templateString:dojo.byId('hoursMenuItemTemplate').innerHTML, onClick:function(){ limparRascunhoHoras(); }">Limpar</div>
+                            <div data-dojo-type="dijit.MenuSeparator"></div>
+                            <div data-dojo-type="dijit.MenuItem" data-dojo-props="templateString:dojo.byId('hoursMenuItemTemplate').innerHTML, onClick:function(){ alternarModoHoras(false); }">Editar</div>
                         </div>
                     </div>
                 </span>

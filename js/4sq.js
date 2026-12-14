@@ -12,6 +12,7 @@ dojo.require("dijit.form.FilteringSelect");
 dojo.require("dojo.data.ItemFileReadStore");
 dojo.require("dijit.Tree");
 dojo.require("dijit.Menu");
+dojo.require("dijit.MenuSeparator");
 dojo.require("dojo.cookie");
 dojo.require("dijit.form.Select");
 
@@ -1543,6 +1544,14 @@ function alternarModoHoras(colar) {
 	dojo.byId("hoursPasteActions").hidden = !colar;
 	dojo.byId("hoursModeToggle").textContent = colar ? "Voltar a adicionar os horários manualmente." :
 		"Alternar para o modo de copiar e colar os horários.";
+}
+
+function limparRascunhoHoras() {
+	document.querySelectorAll('#hoursEditTab [data-hours-day]').forEach(function(botao) {
+		botao.setAttribute("aria-pressed", "false");
+	});
+	var campos = dojo.byId("hoursPasteTab").hidden ? ["hoursEditStart", "hoursEditEnd"] : ["hoursPasteNew"];
+	campos.forEach(function(id) { dijit.byId(id).set("value", ""); });
 }
 
 function abrirEditorHoras() {

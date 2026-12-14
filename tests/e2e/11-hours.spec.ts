@@ -95,9 +95,12 @@ async function abrirEditor(page: Page, hoursIncompletos = false, options: {
   }), { timeout: 30_000 }).toBe(ids.length);
 }
 
-async function abrirHoras(page: Page, colar = true) {
+async function abrirHoras(page: Page, colar = true, verificarMenu = false) {
   await page.getByRole('button', { name: 'Mais', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Editar' }).hover();
+  if (verificarMenu) {
+    await expect(page.getByRole('menuitem', { name: 'Horas', exact: true }).locator('.dijitMenuItemLabel')).toHaveCSS('padding-left', '2px');
+  }
   await page.getByRole('menuitem', { name: 'Horas' }).click();
   await expect(page.locator('#dlg_hours')).toBeVisible();
   await page.waitForFunction(() => {
@@ -114,36 +117,119 @@ async function fecharDias(page: Page) {
 }
 
 test.describe('Edição de horas', () => {
+  for (const largura of [1000, 375, 320]) {
+    test(`mantém a fonte dos dias consistente ao alternar modos em viewport de ${largura}px`, async ({ page }) => {
+      await page.setViewportSize({ width: largura, height: 900 });
+      await abrirEditor(page, false, { respostaHours: { hours: {} } });
+      await abrirHoras(page, false);
+      const botoesDias = page.locator('#hoursEditTab [data-hours-day]');
+      const fonteEditor = await page.locator('#hoursEditor').evaluate(element => {
+        const estilo = getComputedStyle(element);
+        return { family: estilo.fontFamily, size: estilo.fontSize, lineHeight: estilo.lineHeight };
+      });
+      for (const botao of await botoesDias.all()) {
+        await expect(botao).toBeVisible();
+        await expect(botao).toHaveCSS('font-family', fonteEditor.family);
+        await expect(botao).toHaveCSS('font-size', fonteEditor.size);
+        await expect(botao).toHaveCSS('line-height', fonteEditor.lineHeight);
+      }
+      await page.locator('#hoursModeToggle').click();
+      await expect(page.locator('#hoursPasteNew')).toBeVisible();
+      await expect(botoesDias.first()).toBeHidden();
+      await page.locator('#hoursModeToggle').click();
+      await expect(botoesDias.first()).toBeVisible();
+      await expect(botoesDias.first()).toHaveCSS('font-size', fonteEditor.size);
+    });
+  }
+
   test('agrupa ações e alterna modos pelo menu sem perder rascunhos', async ({ page }) => {
     await abrirEditor(page, false, { respostaHours: { hours: {} } });
-    await abrirHoras(page, false);
+    await abrirHoras(page, false, true);
     await page.locator('#hoursEditTab [data-hours-day="1"]').click();
     await page.locator('#hoursEditStart').fill('09:00');
     await page.locator('#hoursEditEnd').fill('17:00');
     await page.locator('#hoursEditAdd_arrow').click();
-    await expect(page.getByRole('menuitem', { name: 'Adicionar', exact: true })).toBeVisible();
+    await expect(page.locator('#hoursEditAdd_arrow')).toHaveCSS('padding-right', '2px');
+    await expect(page.getByRole('menuitem', { name: 'Adicionar', exact: true })).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: 'Fechar', exact: true })).toBeVisible();
+    for (const nome of ['Fechar', 'Limpar', 'Colar']) {
+      await expect(page.getByRole('menuitem', { name: nome, exact: true }).locator('.dijitMenuItemLabel')).toHaveCSS('padding', '4px 4px 4px 6px');
+    }
+    const icone = page.getByRole('menuitem', { name: 'Colar', exact: true }).locator('.dijitMenuItemIconCell');
+    await expect(icone).toBeHidden();
     await page.getByRole('menuitem', { name: 'Colar', exact: true }).click();
     await expect(page.locator('#hoursPasteNewButton_button')).toBeVisible();
     await expect(page.locator('#hoursModeToggle')).toContainText('Voltar');
     await page.locator('#hoursPasteNew').fill('ter 10:00-18:00');
     await page.locator('#hoursPasteNewButton_arrow').click();
-    await expect(page.getByRole('menuitem', { name: 'Importar', exact: true })).toBeVisible();
+    await expect(page.locator('#hoursPasteNewButton_arrow')).toHaveCSS('padding-right', '2px');
+    await expect(page.getByRole('menuitem', { name: 'Importar', exact: true })).toHaveCount(0);
+    for (const nome of ['Limpar', 'Editar']) {
+      await expect(page.getByRole('menuitem', { name: nome, exact: true }).locator('.dijitMenuItemLabel')).toHaveCSS('padding', '4px 4px 4px 6px');
+    }
+    const iconeEditar = page.getByRole('menuitem', { name: 'Editar', exact: true }).locator('.dijitMenuItemIconCell');
+    await expect(iconeEditar).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(page.locator('#dlg_hours')).toBeVisible();
     await page.locator('#hoursPasteNewButton_arrow').click();
     await page.getByRole('menuitem', { name: 'Editar', exact: true }).click();
     await expect(page.locator('#hoursEditStart')).toHaveValue('09:00');
     await expect(page.locator('#hoursEditEnd')).toHaveValue('17:00');
-    await page.locator('#hoursEditAdd_arrow').click();
-    await page.getByRole('menuitem', { name: 'Adicionar', exact: true }).click();
+    await page.locator('#hoursEditAdd_button').click();
     await expect(page.locator('#hoursContainer')).toContainText('09:00–17:00');
     await page.locator('#hoursEditAdd_arrow').click();
     await page.getByRole('menuitem', { name: 'Colar', exact: true }).click();
     await expect(page.locator('#hoursPasteNew')).toHaveValue('ter 10:00-18:00');
-    await page.locator('#hoursPasteNewButton_arrow').click();
-    await page.getByRole('menuitem', { name: 'Importar', exact: true }).click();
+    await page.locator('#hoursPasteNewButton_button').click();
     await expect(page.locator('#hoursContainer')).toContainText('10:00–18:00');
+  });
+
+  test('limpa apenas o rascunho do modo ativo e mantém as propostas', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await abrirHoras(page, false);
+    const segunda = page.locator('#hoursEditTab [data-hours-day="1"]');
+    const terca = page.locator('#hoursEditTab [data-hours-day="2"]');
+    await segunda.click();
+    await page.locator('#hoursEditStart').fill('09:00');
+    await page.locator('#hoursEditEnd').fill('17:00');
+    await page.locator('#hoursEditAdd_button').click();
+    await expect(page.locator('#hoursContainer')).toContainText('09:00–17:00');
+
+    await terca.click();
+    await page.locator('#hoursEditStart').fill('10:00');
+    await page.locator('#hoursEditEnd').fill('18:00');
+    await page.locator('#hoursEditLabel').fill('Lojas');
+    await page.locator('#hoursEditAdd_arrow').click();
+    const colar = page.getByRole('menuitem', { name: 'Colar', exact: true });
+    await expect(colar.locator('xpath=preceding-sibling::*[1]')).toHaveAttribute('role', 'separator');
+    await page.getByRole('menuitem', { name: 'Limpar', exact: true }).click();
+    await expect(segunda).toHaveAttribute('aria-pressed', 'false');
+    await expect(terca).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#hoursEditStart')).toHaveValue('');
+    await expect(page.locator('#hoursEditEnd')).toHaveValue('');
+    await expect(page.locator('#hoursEditLabel')).toHaveValue('Lojas');
+    await expect(page.locator('#hoursContainer')).toContainText('09:00–17:00');
+
+    await terca.click();
+    await page.locator('#hoursEditStart').fill('10:00');
+    await page.locator('#hoursEditEnd').fill('18:00');
+    await page.locator('#hoursEditAdd_arrow').click();
+    await colar.click();
+    await page.locator('#hoursPasteNew').fill('qua 10:00-18:00');
+    await page.locator('#hoursPasteNewButton_arrow').click();
+    const editar = page.getByRole('menuitem', { name: 'Editar', exact: true });
+    await expect(editar.locator('xpath=preceding-sibling::*[1]')).toHaveAttribute('role', 'separator');
+    await page.getByRole('menuitem', { name: 'Limpar', exact: true }).click();
+    await expect(page.locator('#hoursPasteNew')).toHaveValue('');
+    await expect(page.locator('#hoursContainer')).toContainText('09:00–17:00');
+    await page.locator('#hoursPasteNewButton_arrow').click();
+    await editar.click();
+    await expect(terca).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#hoursEditStart')).toHaveValue('10:00');
+    await expect(page.locator('#hoursEditEnd')).toHaveValue('18:00');
+    await expect(page.locator('#hoursEditLabel')).toHaveValue('Lojas');
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await expect(page.locator('input[name=hours]').first()).toHaveValue('1,0900,1700');
   });
 
   test('oferece sugestões ao focar ou apagar horas e envia o formato escolhido', async ({ page }) => {
