@@ -22,6 +22,10 @@ declare global {
 test.use({ storageState: { cookies: [], origins: [] } });
 
 const ids = ['650357c46060344f05e24d63', '650357c46060344f05e24d64'];
+const edicaoRegistrada = {
+  id: 'edit-123', type: 'info', correct: true, resolved: true,
+  field: 'address', value: "Rua 'Exemplo' <teste>"
+};
 
 async function abrirEditor(page: Page, hoursIncompletos = false, options: {
   venues?: Array<Record<string, unknown>>;
@@ -1211,17 +1215,63 @@ test.describe('Edição de horas', () => {
     page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
     await page.route('https://api.foursquare.com/v2/**/proposeedit', route => route.fulfill({
+      status: 400,
       headers: { 'access-control-allow-origin': '*' },
-      json: { meta: { code: 200 }, response: { woes: [{ message: 'rejeitado' }] } }
+      json: { meta: { code: 400, errorType: 'param_error', errorDetail: 'invalid hours' } }
     }));
     await page.evaluate(() => (window as Window & { salvarVenues(): void }).salvarVenues());
-    await expect(page.locator('#result0 img[alt*="rejeitou"]')).toBeVisible();
+    await expect(page.locator('#result0 img[alt*="Erro 400"]')).toBeVisible();
     const resultado = await page.evaluate(() => {
       const w = window as Window & { linhasEditadas: number[]; horarios: Array<{ pendente: boolean }> };
       return { linhas: w.linhasEditadas, pendentes: w.horarios.map(item => item?.pendente) };
     });
     expect(resultado.linhas).toEqual([0, 1]);
     expect(resultado.pendentes).toEqual([true, true]);
+  });
+
+  test('aceita registros de edição em woes sem indicar falha nos horários', async ({ page }) => {
+    await abrirEditor(page);
+    const valor = '1,0800,1800;6,0800,1200;6,0800,1200,Oração';
+    for (const campo of await page.locator('input[name=hours]').all()) {
+      await campo.fill(valor);
+      await campo.press('Tab');
+    }
+    const payloads: string[] = [];
+    await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
+      payloads.push(route.request().postData() || '');
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        meta: { code: 200 }, response: { woes: route.request().url().includes(ids[0]) ? [edicaoRegistrada] : [] }
+      } });
+    });
+    await page.evaluate(() => window.salvarVenues());
+    await expect.poll(() => payloads.length).toBe(2);
+    expect(payloads.map(payload => new URLSearchParams(payload).get('hours'))).toEqual([valor, valor]);
+    for (const i of [0, 1]) {
+      await expect(page.locator(`#result${i} img`)).toHaveAttribute('alt', 'Operação concluída com sucesso');
+      await expect.poll(() => page.evaluate(index => window.horarios[index]?.pendente, i)).toBe(false);
+    }
+    expect(await page.evaluate(() => window.linhasEditadas)).toEqual([]);
+    await expect(page.locator('#result0')).not.toContainText('Rua');
+  });
+
+  test('não apresenta resposta inconclusiva como rejeição de horários', async ({ page }) => {
+    await abrirEditor(page);
+    await abrirHoras(page);
+    await page.getByLabel('Aberto 24/7').check();
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await page.route('https://api.foursquare.com/v2/**/proposeedit', route => route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { meta: { code: 200 }, response: route.request().url().includes(ids[0]) ? {} : { woes: {} } }
+    }));
+    await page.evaluate(() => window.salvarVenues());
+    for (const i of [0, 1]) {
+      await expect(page.locator(`#result${i} img`)).toHaveAttribute('alt', 'Resposta inconclusiva ao salvar horários');
+      await expect.poll(() => page.evaluate(index => window.horarios[index]?.pendente, i)).toBe(true);
+    }
+    await page.locator('#result0').hover();
+    await expect(page.locator('.dijitTooltipContainer').filter({ visible: true }))
+      .toContainText('Verifique o histórico antes de tentar novamente.');
   });
 
   test('editor manual configura madrugada somente para o local selecionado', async ({ page }) => {
@@ -1313,8 +1363,8 @@ test.describe('Edição de horas', () => {
       const capturados: string[] = [];
       await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
         capturados.push(route.request().postData() || '');
-        await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
-          meta: { code: 200 }, response: { woes: ['invalid hours'] }
+        await route.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, json: {
+          meta: { code: 400, errorType: 'param_error', errorDetail: 'invalid hours' }
         } });
       });
       await page.evaluate(() => window.salvarVenues());
@@ -1588,15 +1638,30 @@ test.describe('Edição de horas', () => {
     const capturados: string[] = [];
     await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
       capturados.push(route.request().postData() || '');
-      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
-        meta: { code: 200 }, response: { woes: ['invalid hours'] }
-      } });
+      const resposta = capturados.length === 1
+        ? { meta: { code: 400, errorType: 'param_error', errorDetail: 'invalid hours' } }
+        : { meta: { code: 200 }, response: capturados.length === 2 ? { woes: [edicaoRegistrada] } : {} };
+      await route.fulfill({
+        status: capturados.length === 1 ? 400 : 200,
+        headers: { 'access-control-allow-origin': '*' }, json: resposta
+      });
     });
     await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect.poll(() => capturados.length).toBe(1);
     expect(new URLSearchParams(capturados[0]).get('hours')).toBe(valor);
-    await expect(page.locator('#result0 img')).toHaveAttribute('alt', 'Horários rejeitados');
+    await expect(page.locator('#result0 img')).toHaveAttribute('alt', /Erro 400/);
     await expect(campo).toHaveValue(valor);
+    await campo.fill('1,0800,1200;1,0800,1200,Oração');
+    await campo.press('Tab');
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect.poll(() => capturados.length).toBe(2);
+    expect(new URLSearchParams(capturados[1]).get('hours')).toBe('1,0800,1200;1,0800,1200,Oração');
+    await expect(page.locator('#result0 img')).toHaveAttribute('alt', 'Operação concluída com sucesso');
+    await expect(page.locator('#result0')).not.toContainText('Rua');
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect.poll(() => capturados.length).toBe(3);
+    await expect(page.locator('#result0 img')).toHaveAttribute('alt', 'Resposta inconclusiva ao salvar horários');
+    await expect(campo).toHaveValue('1,0800,1200;1,0800,1200,Oração');
   });
 
   test('não habilita nem exporta horários quando o campo não foi selecionado', async ({ page }) => {
@@ -1701,6 +1766,146 @@ test.describe('Edição de horas', () => {
     await page.evaluate(() => window.salvarVenues());
     await expect.poll(() => payload).not.toBeNull();
     expect(new URLSearchParams(payload || '').get('hours')).toBe(valor + ';5,0900,1700');
+  });
+
+  test('consolida horários gerais antes dos rótulos sem alterar o valor enviado', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    const campo = page.locator('input[name=hours]').first();
+    const valor = '1,0700,0800,Teste;1,1100,1200;1,1100,1200,Lojas;2,1100,1200,Lojas;2,1100,1200;2,0700,0800,Teste';
+    await campo.fill(valor);
+    await campo.press('Tab');
+    await campo.hover();
+    await expect(page.locator('.dijitTooltipContainer').filter({ visible: true }))
+      .toContainText('Seg–Ter: 07:00–08:00, 11:00–12:00, Teste: 07:00–08:00, Lojas: 11:00–12:00');
+    await expect(campo).toHaveValue(valor);
+
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('checked', true);
+    });
+    await abrirHoras(page, false);
+    await expect(page.locator('#hoursContainer .hours-time')).toHaveText([
+      '11:00–12:00', 'Teste: 07:00–08:00', 'Lojas: 11:00–12:00'
+    ]);
+    await page.locator('#cancelHoursButton').click();
+    let payload = '';
+    await page.route('https://api.foursquare.com/v2/**/proposeedit', async route => {
+      payload = route.request().postData() || '';
+      await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {
+        meta: { code: 200 }, response: { woes: [] }
+      } });
+    });
+    await page.evaluate(() => window.salvarVenues());
+    await expect.poll(() => payload).not.toBe('');
+    expect(new URLSearchParams(payload).get('hours')).toBe(valor);
+  });
+
+  test('consolida intervalos sobrepostos, consecutivos e contidos como o editor oficial', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    const campo = page.locator('input[name=hours]').first();
+    const valor = '4,0800,1200;4,1000,1300,Oração;5,0800,1200;5,1200,1400,Oração;6,0800,1800;6,1000,1200,Oração';
+    await campo.fill(valor);
+    await campo.press('Tab');
+    await campo.hover();
+    const tooltip = page.locator('.dijitTooltipContainer').filter({ visible: true });
+    await expect(tooltip).toContainText('Qui: 08:00–13:00, Oração: 10:00–13:00');
+    await expect(tooltip).toContainText('Sex: 08:00–14:00, Oração: 12:00–14:00');
+    await expect(tooltip).toContainText('Sáb: 08:00–18:00, Oração: 10:00–12:00');
+    await expect(campo).toHaveValue(valor);
+    expect(await page.evaluate(() => window.horarios[0]?.valor)).toBe(valor);
+  });
+
+  test('apresenta intervalos nomeados complementares após todos os horários do dia', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    const campo = page.locator('input[name=hours]').first();
+    const valor = [1, 2, 3, 4, 5].map(dia => `${dia},0800,1800`)
+      .concat('6,0800,1200', '6,0800,1200,Oração', '6,1300,1600,Limpeza semanal').join(';');
+    await campo.fill(valor);
+    await campo.press('Tab');
+    await campo.hover();
+    const tooltip = page.locator('.dijitTooltipContainer').filter({ visible: true });
+    await expect(tooltip).toContainText('Seg–Sex: 08:00–18:00');
+    await expect(tooltip).toContainText('Sáb: 08:00–12:00, 13:00–16:00, Oração: 08:00–12:00, Limpeza semanal: 13:00–16:00');
+    await expect(tooltip.locator('strong')).toHaveText(['Seg–Sex:', 'Sáb:', 'Oração:', 'Limpeza semanal:', 'Dom:']);
+    const linhas = (await tooltip.innerText()).split('\n');
+    expect(linhas).toContain('Sáb: 08:00–12:00, 13:00–16:00, Oração: 08:00–12:00, Limpeza semanal: 13:00–16:00');
+    await expect(campo).toHaveValue(valor);
+  });
+
+  test('mantém rótulos como texto ao destacar os dias da tooltip', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    const campo = page.locator('input[name=hours]').first();
+    await campo.fill('6,0800,1200,<img src=x onerror=alert(1)>');
+    await campo.press('Tab');
+    await campo.hover();
+    const tooltip = page.locator('.dijitTooltipContainer').filter({ visible: true });
+    await expect(tooltip).toContainText('Sáb: 08:00–12:00, <img src=x onerror=alert(1)>: 08:00–12:00');
+    await expect(tooltip.locator('img')).toHaveCount(0);
+    await expect(tooltip.locator('strong')).toHaveText(['Seg–Sex:', 'Sáb:', '<img src=x onerror=alert(1)>:', 'Dom:']);
+  });
+
+  test('consolida intervalos de 24 horas e madrugada preservando os rótulos', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    const campo = page.locator('input[name=hours]').first();
+    const valor = '1,0000,2359;1,1000,1200,Oração;2,2200,+0200;2,2300,+0300,Bar';
+    await campo.fill(valor);
+    await campo.press('Tab');
+    await campo.hover();
+    const tooltip = page.locator('.dijitTooltipContainer').filter({ visible: true });
+    await expect(tooltip).toContainText('Seg: 24 horas, Oração: 10:00–12:00');
+    await expect(tooltip).toContainText('Ter: 22:00–03:00 (dia seguinte), Bar: 23:00–03:00 (dia seguinte)');
+    await expect(campo).toHaveValue(valor);
+  });
+
+  test('exibe o mesmo intervalo geral com ou sem segmento geral explícito', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    const campo = page.locator('input[name=hours]').first();
+    const tooltip = page.locator('.dijitTooltipContainer').filter({ visible: true });
+    for (const valor of ['6,0800,1200,Oração', '6,0800,1200;6,0800,1200,Oração']) {
+      await campo.fill(valor);
+      await campo.press('Tab');
+      await page.mouse.move(0, 0);
+      await campo.hover();
+      await expect(tooltip).toContainText('Sáb: 08:00–12:00, Oração: 08:00–12:00');
+      await expect(campo).toHaveValue(valor);
+    }
+  });
+
+  test('interpreta segmento nomeado sem horário geral retornado pela API', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: { timeframes: [{
+      days: [6], open: [], segments: [{ start: '0800', end: '1200', label: 'Oração' }]
+    }] } } });
+    const campo = page.locator('input[name=hours]').first();
+    await expect(campo).toHaveValue('6,0800,1200,Oração');
+    await campo.hover();
+    await expect(page.locator('.dijitTooltipContainer').filter({ visible: true }))
+      .toContainText('Sáb: 08:00–12:00, Oração: 08:00–12:00');
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('checked', true);
+    });
+    await abrirHoras(page, false);
+    await expect(page.locator('#hoursContainer .hours-time')).toHaveText(['Oração: 08:00–12:00']);
+    await page.locator('#cancelHoursButton').click();
+    await expect(campo).toHaveValue('6,0800,1200,Oração');
+  });
+
+  test('interpreta a resposta real da API com horários gerais consolidados e rótulos', async ({ page }) => {
+    const timeframes = [
+      { days: [4], open: [{ start: '0800', end: '1300' }], segments: [{ start: '1000', end: '1300', label: 'Oração' }] },
+      { days: [5], open: [{ start: '0800', end: '1400' }], segments: [{ start: '1200', end: '1400', label: 'Oração' }] },
+      { days: [6], open: [{ start: '0800', end: '1800' }], segments: [{ start: '1000', end: '1200', label: 'Oração' }] }
+    ];
+    await abrirEditor(page, false, { respostaHours: { hours: { timeframes } } });
+    const campo = page.locator('input[name=hours]').first();
+    const valor = '4,0800,1300;4,1000,1300,Oração;5,0800,1400;5,1200,1400,Oração;6,0800,1800;6,1000,1200,Oração';
+    await expect(campo).toHaveValue(valor);
+    await campo.hover();
+    const tooltip = page.locator('.dijitTooltipContainer').filter({ visible: true });
+    await expect(tooltip).toContainText('Qui: 08:00–13:00, Oração: 10:00–13:00');
+    await expect(tooltip).toContainText('Sex: 08:00–14:00, Oração: 12:00–14:00');
+    await expect(tooltip).toContainText('Sáb: 08:00–18:00, Oração: 10:00–12:00');
+    expect(await page.evaluate(() => window.horarios[0]?.conhecido)).toBe(true);
   });
 
   test('exibe a grade base e o rótulo Lojas para horários com segmentos especiais e permite salvar', async ({ page }) => {

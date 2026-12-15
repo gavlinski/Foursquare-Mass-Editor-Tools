@@ -73,10 +73,11 @@ function xmlhttpRequest(metodo, endpoint, acao, dados, i, callbacks) {
 				return false;
 			}
 			var edicaoHoras = acao === "edit" && /(?:^|&)hours=/.test(dados);
-			if (edicaoHoras && xmlhttp.status === 200 && (!resposta.meta || resposta.meta.code !== 200 ||
-				!resposta.response || !Array.isArray(resposta.response.woes) || resposta.response.woes.length)) {
+			if (edicaoHoras && xmlhttp.status === 200 && (!resposta || !resposta.meta || resposta.meta.code !== 200 ||
+				!resposta.response || !Array.isArray(resposta.response.woes) ||
+				!resposta.response.woes.every(function(woe) { return woe && typeof woe === "object" && !Array.isArray(woe); }))) {
 				clearTimeout(xmlhttpTimeout);
-				atualizarResultado(i, "<img src='img/erro.png' alt='Horários rejeitados'>", "<span style=\"font-size: 12px\">A API rejeitou os horários ou retornou uma resposta inválida.</span>");
+				atualizarResultado(i, "<img src='img/erro.png' alt='Resposta inconclusiva ao salvar horários'>", "<span style=\"font-size: 12px\">Não foi possível confirmar a edição de horários. Verifique o histórico antes de tentar novamente.</span>");
 				return;
 			}
 			/*** O erro {"meta":{"code":400,"errorType":"param_error","errorDetail":"Must start with http:\/\/"}} é um bug da API que ocorre quando o campo url é enviado em branco. Mas mesmo dando erro, a venue é corretamente editada. ***/
@@ -99,7 +100,7 @@ function xmlhttpRequest(metodo, endpoint, acao, dados, i, callbacks) {
 				}
 
 				if (metodo == "POST") {
-					atualizarResultado(i, "<img src='img/ok.png' alt='" + xmlhttp.responseText + "' style='vertical-align: middle;'>", "<span style=\"font-size: 12px\">Editada com sucesso</span>");
+					atualizarResultado(i, "<img src='img/ok.png' alt='Operação concluída com sucesso' style='vertical-align: middle;'>", "<span style=\"font-size: 12px\">Editada com sucesso</span>");
 					var name = "";
 					if (document.forms[i]["name"] != undefined)
 						name = document.forms[i]["name"].value;

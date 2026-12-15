@@ -672,6 +672,32 @@ function formatarTooltipIntervaloHoras(segmento) {
 	return formatarIntervaloHoras(segmento);
 }
 
+function compararIntervalosHorasExibicao(a, b) {
+	return Number(Boolean(a.label)) - Number(Boolean(b.label)) ||
+		String(a.inicio || "").localeCompare(String(b.inicio || "")) ||
+		String(a.fim || "").localeCompare(String(b.fim || "")) ||
+		String(a.label || "").localeCompare(String(b.label || ""));
+}
+
+function consolidarIntervalosHoras(segmentos) {
+	var intervalos = segmentos.map(function(segmento) {
+		var inicio = minutosHoras(segmento.inicio, false);
+		var fim = segmento.inicio === "0000" && segmento.fim === "2359"
+			? 1440 : minutosHoras(segmento.fim, true);
+		return { inicio: segmento.inicio, fim: segmento.fim, inicioMin: inicio, fimMin: fim };
+	}).sort(function(a, b) { return a.inicioMin - b.inicioMin || a.fimMin - b.fimMin; });
+	return intervalos.reduce(function(resultado, intervalo) {
+		var ultimo = resultado[resultado.length - 1];
+		if (!ultimo || intervalo.inicioMin > ultimo.fimMin) {
+			resultado.push(intervalo);
+		} else if (intervalo.fimMin > ultimo.fimMin) {
+			ultimo.fim = intervalo.fim;
+			ultimo.fimMin = intervalo.fimMin;
+		}
+		return resultado;
+	}, []);
+}
+
 function formatarTooltipHorarioRenderizado(texto) {
 	var match = /^(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})$/.exec(texto.trim());
 	if (match && Number(match[1]) === 0 && match[2] === "00" &&
@@ -986,18 +1012,24 @@ function atualizarTooltipHoras(i) {
 	if (horario && horario.segmentos && horario.segmentos.length) {
 		var dias = DIAS_HORAS.map(function(_, dia) {
 			var intervalos = horario.segmentos.filter(function(s) { return s.dia === dia + 1; });
-			return intervalos.length ? intervalos.map(formatarTooltipIntervaloHoras).join(", ") : "Fechado";
+			var gerais = consolidarIntervalosHoras(intervalos).map(formatarTooltipIntervaloHoras).join(", ") || "Fechado";
+			var rotulos = intervalos.filter(function(s) { return s.label; })
+				.sort(compararIntervalosHorasExibicao).map(function(s) {
+					return { nome: s.label, horario: formatarTooltipIntervaloHoras({ inicio: s.inicio, fim: s.fim }) };
+				});
+			return { gerais: gerais, rotulos: rotulos };
 		});
 		for (var inicio = 0; inicio < dias.length;) {
 			var fim = inicio;
-			while (fim + 1 < dias.length && dias[fim + 1] === dias[inicio]) fim++;
+			while (fim + 1 < dias.length && dias[fim + 1].gerais === dias[inicio].gerais &&
+				JSON.stringify(dias[fim + 1].rotulos) === JSON.stringify(dias[inicio].rotulos)) fim++;
 			var nome = DIAS_HORAS[inicio];
 			nome = nome.charAt(0).toUpperCase() + nome.slice(1);
 			if (fim !== inicio) {
 				var ultimo = DIAS_HORAS[fim];
 				nome += "–" + ultimo.charAt(0).toUpperCase() + ultimo.slice(1);
 			}
-			linhas.push(nome + ": " + dias[inicio]);
+			linhas.push({ dia: nome, texto: dias[inicio].gerais, rotulos: dias[inicio].rotulos });
 			inicio = fim + 1;
 		}
 		(horario.detalhes || []).forEach(function(detalhe) { linhas.push(detalhe); });
@@ -1009,7 +1041,13 @@ function atualizarTooltipHoras(i) {
 			? ["Nenhum horário cadastrado"]
 			: [/horários existentes indisponíveis/i.test(erro) ? "Horários indisponíveis" : erro];
 	}
-	createTooltip(campo.id, '<span style="font-size: 12px">' + linhas.map(escapeTooltipHtml).join("<br>") + "</span>");
+	createTooltip(campo.id, '<span style="font-size: 12px">' + linhas.map(function(linha) {
+		if (typeof linha === "string") return escapeTooltipHtml(linha);
+		return "<strong>" + escapeTooltipHtml(linha.dia) + ":</strong> " + escapeTooltipHtml(linha.texto) +
+			linha.rotulos.map(function(rotulo) {
+				return ", <strong>" + escapeTooltipHtml(rotulo.nome) + ":</strong> " + escapeTooltipHtml(rotulo.horario);
+			}).join("");
+	}).join("<br>") + "</span>");
 }
 
 function descricaoHorasApi(hours) {
@@ -1420,7 +1458,7 @@ function itensPropostaHoras() {
 	});
 	return itens.sort(function(a, b) {
 		return a.segmento.dia - b.segmento.dia ||
-			String(a.segmento.inicio || "").localeCompare(String(b.segmento.inicio || ""));
+			compararIntervalosHorasExibicao(a.segmento, b.segmento);
 	});
 }
 
@@ -1769,10 +1807,11 @@ function xmlhttpRequest(metodo, endpoint, acao, dados, i, callbacks) {
 				return;
 			}
 			var edicaoHoras = acao === "edit" && horarios[i] && horarios[i].pendente;
-			var rejeitadaHoras = edicaoHoras && (!resposta.meta || resposta.meta.code !== 200 ||
-				!resposta.response || !Array.isArray(resposta.response.woes) || resposta.response.woes.length > 0);
+			var respostaInconclusivaHoras = edicaoHoras && (!resposta || !resposta.meta || resposta.meta.code !== 200 ||
+				!resposta.response || !Array.isArray(resposta.response.woes) ||
+				!resposta.response.woes.every(function(woe) { return woe && typeof woe === "object" && !Array.isArray(woe); }));
 			/*** O erro {"meta":{"code":400,"errorType":"param_error","errorDetail":"Must start with http:\/\/"}} é um bug da API que ocorre quando o campo url é enviado em branco. Mas mesmo dando erro, a venue é corretamente editada. ***/
-			if (!rejeitadaHoras && ((xmlhttp.status == 200) || ((xmlhttp.status == 400) && (resposta.meta.errorType == "param_error") && (resposta.meta.errorDetail == "Must start with http:\/\/")))) {
+			if (!respostaInconclusivaHoras && ((xmlhttp.status == 200) || ((xmlhttp.status == 400) && (resposta.meta.errorType == "param_error") && (resposta.meta.errorDetail == "Must start with http:\/\/")))) {
 				clearTimeout(xmlhttpTimeout);
 
 				// Remove indicador visual de erro em caso de sucesso
@@ -1782,7 +1821,7 @@ function xmlhttpRequest(metodo, endpoint, acao, dados, i, callbacks) {
 				}
 
 				if (metodo == "POST") {
-					imagem = "<img src='img/ok.png' alt='" + xmlhttp.responseText + "' style='vertical-align: middle;'>";
+					imagem = "<img src='img/ok.png' alt='Operação concluída com sucesso' style='vertical-align: middle;'>";
 					totalProgresso++;
 					if (acao == "edit") {
 						if (edicaoHoras) {
@@ -1841,11 +1880,12 @@ function xmlhttpRequest(metodo, endpoint, acao, dados, i, callbacks) {
 				atualizarFalhas(metodo, i, acao, !!edicaoHoras);
 				failedRequests[i] = {metodo: metodo, endpoint: endpoint, acao: acao, dados: dados};
 				var errorImg = "<img src='img/erro.png' onclick='retryRequest(" + i + ")' style='cursor: pointer;'";
+				if (!resposta || typeof resposta !== "object") resposta = {};
 				if (!resposta.meta) resposta.meta = {};
 				switch (xmlhttp.status) {
 				case 200:
-					imagem = errorImg + " alt='A API rejeitou a edição de horários'>";
-					dica = "<span style=\"font-size: 12px\">A API rejeitou a edição de horários. Revise e tente novamente.</span>";
+					imagem = errorImg + " alt='Resposta inconclusiva ao salvar horários'>";
+					dica = "<span style=\"font-size: 12px\">Não foi possível confirmar a edição de horários. Verifique o histórico antes de tentar novamente.</span>";
 					break;
 				case 400:
 					imagem = errorImg + " alt='Erro 400: Bad Request, Tipo: " + resposta.meta.errorType + ", Detalhe: " + resposta.meta.errorDetail + "'>";
