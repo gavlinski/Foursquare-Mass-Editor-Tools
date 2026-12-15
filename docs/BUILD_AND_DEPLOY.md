@@ -499,6 +499,7 @@ Job 3: Build & Minify (3-4 min)
 Job 4: Deploy (2-3 min)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ✓ Checkout code (fetch-depth: 0)
+✓ Setup PHP 8.5.13 e instalação das dependências Composer (incluindo desenvolvimento)
 ✓ Download build artifacts
 ✓ SCP artifacts to server (build-info.json + *.min.js)
 ✓ Setup SSH (usa secrets.DEPLOY_SSH_KEY)

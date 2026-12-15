@@ -28,6 +28,9 @@
 - Updated Guzzle to 7.18.0 and `guzzlehttp/psr7` to 2.13.7, and Terser to 5.51.4.
 - Pinned Composer to 2.11.4 in CI and 2.11.3 in the application image; Composer installs now disable plugins and scripts.
 
+**Bug Fixes:**
+- Fixed the deploy job's PHP test environment by installing Composer dependencies and configuring the required PHP version.
+
 ## Version 3.4.0 (2026-10-22)
 
 **UI and Typography:**
