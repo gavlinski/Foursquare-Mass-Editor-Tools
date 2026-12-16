@@ -5,7 +5,7 @@
     "require": {
         "php": ">=8.5.13",
         "monolog/monolog": "^3.0",
-        "vlucas/phpdotenv": "^5.5",
+        "vlucas/phpdotenv": "^5.8.1",
         "guzzlehttp/guzzle": "^7.16.5",
         "guzzlehttp/psr7": "^2.13.4"
     },
