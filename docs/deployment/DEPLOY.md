@@ -143,7 +143,7 @@ Actions → CI/CD Pipeline → Run workflow → Select branch
 │   ┌────────────────────────────────┐       │
 │   │  Docker Container              │       │
 │   │  ┌──────────────────────────┐  │       │
-│   │  │  Apache + PHP 8.5.13+  │  │       │
+│   │  │  Apache + PHP 8.5.14+  │  │       │
 │   │  │  • mod_rewrite          │  │       │
 │   │  │  • mod_ssl              │  │       │
 │   │  │  • mod_deflate          │  │       │

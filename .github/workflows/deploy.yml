@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 env:
-  PHP_VERSION: '8.5.13'
+  PHP_VERSION: '8.5.14'
   NODE_VERSION: '24'
   DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
   PRODUCTION_DOMAIN: '4sq.eliotools.site'

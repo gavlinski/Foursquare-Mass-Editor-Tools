@@ -1,17 +1,14 @@
 # Foursquare Mass Editor Tools (Elio Tools)
 
-**Version 3.5.0** - Bulk Opening Hours and Editor Improvements
+**Version 3.5.1** - PHP Security Update
 
-A comprehensive collection of **Superuser Tools** for Foursquare venues mass/bulk editing and searching, powered by the Foursquare API v2. This project has been **completely modernized** with a hybrid architecture combining modern PHP 8.5.13+ features with legacy compatibility.
+A comprehensive collection of **Superuser Tools** for Foursquare venues mass/bulk editing and searching, powered by the Foursquare API v2. This project has been **completely modernized** with a hybrid architecture combining modern PHP 8.5.14+ features with legacy compatibility.
 
-## 🚀 Version 3.5.0 Highlights
+## 🚀 Version 3.5.1 Highlights
 
-- ✅ Edit opening hours in bulk with a manual editor or paste/import mode, supporting multiple intervals, overnight schedules, named segments, and 24/7
-- ✅ Apply hours to selected venues or all eligible venues, preserve unaffected days and named segments, and confirm schedule replacements
-- ✅ Use schedule presets, time suggestions, a clear action, readable previews, and API-format hours in venue rows and CSV
-- ✅ Select a contiguous range of venues for bulk marking or unmarking
-- ✅ Improve responsive field sizing, session status and editor action-tray layouts
-- ✅ Show cached parent-place name tooltips and normalize Facebook, Twitter/X, and Instagram usernames
+- ✅ Require PHP 8.5.14 or newer for security fixes in the Apache module
+- ✅ Run the application, Dev Container, and CI on PHP 8.5.14
+- ✅ Update Composer platform requirements and migration documentation
 
 ## 🎯 Key Features
 
@@ -42,7 +39,7 @@ In the manual editor, select days and enter opening and closing times with local
 
 Configured start days replace their regular intervals and retain other days; adding only named segments preserves that day's regular intervals. Overnight intervals belong to their starting day. Named segments use `day,start,end,label` (for example, `7,1400,2000,Lojas`) and remain in the row field and modal proposal when other intervals are changed, except when explicitly closing/removing that day or selecting 24/7. Removing every interval in the modal sends `hours=:` to the v2 propose-edit endpoint; successful removal was confirmed in the venue edit history and a subsequent `/hours` response of `{}`. Venues with confirmed empty hours do not trigger the replacement warning. If hours exist but cannot be interpreted, full replacement requires confirmation; a missing hours field remains unknown and triggers the `/hours` lookup when available. Paste API segments such as `1,0800,2200;2,0800,2200`, or Portuguese and English groups such as `seg a sex 10h-23h, sáb e dom 12h-02h` and `M-F 10:00 am - 11:00 pm, Sat to Sun 12 pm - 2 am`. Times without any days apply every day; later intervals without days inherit the previous day group. Invalid or ambiguous text is rejected without changing the proposal. Exported CSV includes `hours` when selected; the CSV editor also imports and submits that column without local validation.
 
-### Current Capabilities (v3.5.0)
+### Current Capabilities (v3.5.1)
 - 🔐 **OAuth2 Authentication** with automatic token refresh
 - 📊 **Session Status Bar** with real-time monitoring
 - 🧹 **Cache Management** with automatic cleanup
@@ -55,7 +52,7 @@ For the complete release history, see [CHANGELOG.md](CHANGELOG.md).
 ## 🏗️ Architecture
 
 ### Modern Stack
-- **Backend**: PHP 8.5.13+ with strict typing and PSR-4 autoloading
+- **Backend**: PHP 8.5.14+ with strict typing and PSR-4 autoloading
 - **Frontend**: ES6 JavaScript + Dojo Toolkit v1.8.14 (hybrid approach)
 - **API**: Foursquare API v2 with OAuth2 authentication
 - **Infrastructure**: Docker + Apache 2.4 + Composer
@@ -96,6 +93,8 @@ cd Foursquare-Mass-Editor-Tools
 ```
 
 After setup: `https://localhost/4sqmet/` — edits reflect in the browser immediately.
+
+After a PHP image update, run **Dev Containers: Rebuild Container** to use the new runtime.
 
 > 📖 **Full guide**: [docs/DEV_CONTAINER.md](docs/DEV_CONTAINER.md) — step-by-step setup, OrbStack vs Docker Desktop, available scripts, and troubleshooting.
 
@@ -179,7 +178,7 @@ DOJO_FORCE_FALLBACK="false"
 3. Allow application access to your Foursquare account
 
 ### For Development
-- PHP 8.5.13+
+- PHP 8.5.14+
 - Composer 2.11.3+
 - Docker (optional but recommended)
 - Git
@@ -224,7 +223,7 @@ For Dojo source/fallback diagnostics, use `debug/test_dojo_cdn.php`.
 This version continues the **hybrid modernization** while maintaining backward compatibility in core workflows. See [docs/migration/MIGRATION.md](docs/migration/MIGRATION.md) for detailed migration information.
 
 ### Breaking Changes
-- Minimum PHP version: 8.1+
+- Minimum PHP version: 8.5.14+
 - Updated Composer dependencies
 - New environment variable configuration
 
@@ -291,7 +290,7 @@ curl -k "https://localhost/debug/debug_session.php?mode=debug"
 
 ### Migration Status
 
-The original migration from PHP 5.4 to PHP 8.1 is complete; the application runtime now requires PHP 8.5.13 or newer. Google Maps modernization and broader PSR-4 migration continue as separate work.
+The original migration from PHP 5.4 to PHP 8.1 is complete; the application runtime now requires PHP 8.5.14 or newer. Google Maps modernization and broader PSR-4 migration continue as separate work.
 
 **Completed**:
 

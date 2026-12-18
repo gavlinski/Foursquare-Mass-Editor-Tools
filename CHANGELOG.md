@@ -1,5 +1,13 @@
 # Changelog
 
+## Version 3.5.1 (2026-12-18)
+
+**Security Updates:**
+- Raised the minimum PHP version to 8.5.14 and updated the application image, Dev Container, and CI runtime. PHP 8.5.14 includes fixes for [security vulnerabilities](https://www.php.net/ChangeLog-8.php#8.5.14), including CVE-2026-151113 and CVE-2026-150630 in the Apache module.
+
+**Opening-Hours Editing:**
+- Consolidated identical opening hours across non-consecutive days in both the schedule tooltip and bulk-edit proposal modal, using comma-separated day names.
+
 ## Version 3.5.0 (2026-12-14)
 
 **Bulk Opening-Hours Editing:**

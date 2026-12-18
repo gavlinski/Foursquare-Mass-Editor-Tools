@@ -656,6 +656,26 @@ function retryRequest(i) {
 
 var DIAS_HORAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
 
+function formatarNomeDiasHoras(dias, capitalizar) {
+	var numericos = dias.filter(function(dia, indice) {
+		return dias.indexOf(dia) === indice;
+	}).sort(function(a, b) { return a - b; });
+	var partes = [];
+	for (var inicio = 0; inicio < numericos.length;) {
+		var fim = inicio;
+		while (fim + 1 < numericos.length && numericos[fim + 1] === numericos[fim] + 1) fim++;
+		var primeiro = DIAS_HORAS[numericos[inicio] - 1];
+		var ultimo = DIAS_HORAS[numericos[fim] - 1];
+		if (capitalizar) {
+			primeiro = primeiro.charAt(0).toUpperCase() + primeiro.slice(1);
+			ultimo = ultimo.charAt(0).toUpperCase() + ultimo.slice(1);
+		}
+		partes.push(primeiro === ultimo ? primeiro : primeiro + "–" + ultimo);
+		inicio = fim + 1;
+	}
+	return partes.join(", ");
+}
+
 function minutosHoras(valor, fim) {
 	var match = /^(\+)?(\d{2})(\d{2})$/.exec(valor);
 	if (!match) throw new Error("Horário inválido: " + valor);
@@ -1019,19 +1039,23 @@ function atualizarTooltipHoras(i) {
 				});
 			return { gerais: gerais, rotulos: rotulos };
 		});
-		for (var inicio = 0; inicio < dias.length;) {
-			var fim = inicio;
-			while (fim + 1 < dias.length && dias[fim + 1].gerais === dias[inicio].gerais &&
-				JSON.stringify(dias[fim + 1].rotulos) === JSON.stringify(dias[inicio].rotulos)) fim++;
-			var nome = DIAS_HORAS[inicio];
-			nome = nome.charAt(0).toUpperCase() + nome.slice(1);
-			if (fim !== inicio) {
-				var ultimo = DIAS_HORAS[fim];
-				nome += "–" + ultimo.charAt(0).toUpperCase() + ultimo.slice(1);
+		var grupos = [];
+		dias.forEach(function(dia, indice) {
+			var chave = JSON.stringify({ gerais: dia.gerais, rotulos: dia.rotulos });
+			var grupo = grupos.find(function(item) { return item.chave === chave; });
+			if (!grupo) {
+				grupo = { chave: chave, dias: [], texto: dia.gerais, rotulos: dia.rotulos };
+				grupos.push(grupo);
 			}
-			linhas.push({ dia: nome, texto: dias[inicio].gerais, rotulos: dias[inicio].rotulos });
-			inicio = fim + 1;
-		}
+			grupo.dias.push(indice + 1);
+		});
+		grupos.forEach(function(grupo) {
+			linhas.push({
+				dia: formatarNomeDiasHoras(grupo.dias, true),
+				texto: grupo.texto,
+				rotulos: grupo.rotulos
+			});
+		});
 		(horario.detalhes || []).forEach(function(detalhe) { linhas.push(detalhe); });
 	} else if (horario && horario.descricao) {
 		linhas = horario.descricao;
@@ -1483,18 +1507,17 @@ function desenharHoras() {
 	itens.forEach(function(item) {
 		var s = item.segmento;
 		var grupo = grupos.find(function(g) {
-			return g.origem === item.origem && g.inicio === s.inicio && g.fim === s.fim && g.label === s.label &&
-				g.itens[g.itens.length - 1].segmento.dia === s.dia - 1;
+			return g.inicio === s.inicio && g.fim === s.fim && g.label === s.label;
 		});
 		if (!grupo) {
-			grupo = { origem: item.origem, inicio: s.inicio, fim: s.fim, label: s.label, itens: [] };
+			grupo = { inicio: s.inicio, fim: s.fim, label: s.label, itens: [] };
 			grupos.push(grupo);
 		}
 		grupo.itens.push(item);
 	});
 	grupos.forEach(function(grupo) {
-		var primeiro = grupo.itens[0].segmento, ultimo = grupo.itens[grupo.itens.length - 1].segmento;
-		var nome = DIAS_HORAS[primeiro.dia - 1] + (primeiro.dia !== ultimo.dia ? "–" + DIAS_HORAS[ultimo.dia - 1] : "");
+		var primeiro = grupo.itens[0].segmento;
+		var nome = formatarNomeDiasHoras(grupo.itens.map(function(item) { return item.segmento.dia; }), false);
 		var texto = primeiro.inicio ? formatarIntervaloHoras(primeiro) : "Fechado";
 		var linha = document.createElement("div");
 		linha.className = "categoria selected-item";

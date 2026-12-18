@@ -1815,6 +1815,29 @@ test.describe('Edição de horas', () => {
     expect(await page.evaluate(() => window.horarios[0]?.valor)).toBe(valor);
   });
 
+  test('agrupa horários iguais em dias não consecutivos na tooltip e na modal', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    const campo = page.locator('input[name=hours]').first();
+    const valor = '1,1130,2200;2,1130,2200;3,1130,2200;4,1130,2200;5,1100,2200;6,1100,2200;7,1130,2200';
+    await campo.fill(valor);
+    await campo.press('Tab');
+    await campo.hover();
+    const tooltip = page.locator('.dijitTooltipContainer').filter({ visible: true });
+    await expect(tooltip).toContainText('Seg–Qui, Dom: 11:30–22:00');
+    await expect(tooltip).toContainText('Sex–Sáb: 11:00–22:00');
+
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('checked', true);
+    });
+    await abrirHoras(page, true);
+    await page.locator('#hoursPasteNew').fill(valor);
+    await page.getByRole('button', { name: 'Importar' }).click();
+    await expect(page.locator('#hoursContainer .categoria')).toHaveCount(2);
+    await expect(page.locator('#hoursContainer')).toContainText('seg–qui, dom');
+    await expect(page.locator('#hoursContainer')).toContainText('sex–sáb');
+  });
+
   test('apresenta intervalos nomeados complementares após todos os horários do dia', async ({ page }) => {
     await abrirEditor(page, false, { respostaHours: { hours: {} } });
     const campo = page.locator('input[name=hours]').first();
