@@ -1,9 +1,10 @@
 # Changelog
 
-## Version 3.5.1 (2026-12-18)
+## Version 3.5.1 (2026-12-20)
 
 **Security Updates:**
 - Raised the minimum PHP version to 8.5.14 and updated the application image, Dev Container, and CI runtime. PHP 8.5.14 includes fixes for [security vulnerabilities](https://www.php.net/ChangeLog-8.php#8.5.14), including CVE-2026-151113 and CVE-2026-150630 in the Apache module.
+- Raised the minimum Guzzle version to 7.19.1 to address [GHSA-jxpx-53gf-mvvw](https://github.com/guzzle/guzzle/security/advisories/GHSA-jxpx-53gf-mvvw).
 
 **Opening-Hours Editing:**
 - Consolidated identical opening hours across non-consecutive days in both the schedule tooltip and bulk-edit proposal modal, using comma-separated day names.

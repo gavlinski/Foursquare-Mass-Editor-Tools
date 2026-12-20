@@ -6,7 +6,7 @@
         "php": ">=8.5.14",
         "monolog/monolog": "^3.0",
         "vlucas/phpdotenv": "^5.8.1",
-        "guzzlehttp/guzzle": "^7.16.5",
+        "guzzlehttp/guzzle": "^7.19.1",
         "guzzlehttp/psr7": "^2.13.4"
     },
     "autoload": {
