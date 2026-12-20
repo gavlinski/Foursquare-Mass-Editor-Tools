@@ -1864,7 +1864,7 @@ test.describe('Edição de horas', () => {
     const tooltip = page.locator('.dijitTooltipContainer').filter({ visible: true });
     await expect(tooltip).toContainText('Sáb: 08:00–12:00, <img src=x onerror=alert(1)>: 08:00–12:00');
     await expect(tooltip.locator('img')).toHaveCount(0);
-    await expect(tooltip.locator('strong')).toHaveText(['Seg–Sex:', 'Sáb:', '<img src=x onerror=alert(1)>:', 'Dom:']);
+    await expect(tooltip.locator('strong')).toHaveText(['Seg–Sex, Dom:', 'Sáb:', '<img src=x onerror=alert(1)>:']);
   });
 
   test('consolida intervalos de 24 horas e madrugada preservando os rótulos', async ({ page }) => {
