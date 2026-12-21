@@ -940,16 +940,18 @@ function lerTextoHorasColados(texto) {
 	var temDias = new RegExp("(^|[^a-z])" + diaPadrao).test(normal);
 	var intervaloPadrao = /^(\d{1,2})(?::(\d{2})|h(\d{2})?)?[ \t]*(am|pm)?[ \t]*[-–—][ \t]*(\d{1,2})(?::(\d{2})|h(\d{2})?)?[ \t]*(am|pm)?/;
 	var segmentos = [], diasAtuais = null, posicao = 0;
-	function converter(hora, minuto, periodo, fim) {
+	function converter(hora, minuto, periodo, fim, trecho) {
 		hora = Number(hora);
 		minuto = Number(minuto || "0");
 		if (periodo) {
-			if (hora < 1 || hora > 12) throw new Error("Horário AM/PM inválido.");
+			if (hora < 1 || hora > 12)
+				throw new Error("Horário AM/PM inválido no intervalo \"" + trecho + "\": use horas de 1 a 12.");
 			hora = hora % 12 + (periodo === "pm" ? 12 : 0);
 		}
-		var valor = addZero(hora) + addZero(minuto);
-		minutosHoras(valor, fim);
-		return valor;
+		if (minuto > 59 || hora > 24 || (hora === 24 && (!fim || minuto !== 0)))
+			throw new Error("Horário de " + (fim ? "fechamento" : "abertura") + " inválido no intervalo \"" +
+				trecho + "\". Use minutos de 00 a 59 e horas de 00 a " + (fim ? "24:00" : "23") + ".");
+		return String(addZero(hora)) + String(addZero(minuto));
 	}
 	while (posicao < normal.length) {
 		var resto = normal.slice(posicao);
@@ -980,20 +982,20 @@ function lerTextoHorasColados(texto) {
 		resto = normal.slice(posicao).replace(/^\s+/, "");
 		posicao = normal.length - resto.length;
 		var intervalo = intervaloPadrao.exec(resto);
-		if (!intervalo) throw new Error("Intervalo inválido: " + resto);
+		if (!intervalo) throw new Error("Intervalo inválido: " + resto + ". Exemplo: 10h30-14h30.");
 		if (Boolean(intervalo[4]) !== Boolean(intervalo[8])) {
 			var semPeriodo = Number(intervalo[4] ? intervalo[5] : intervalo[1]);
 			if (semPeriodo >= 1 && semPeriodo <= 12)
 				throw new Error("Informe AM ou PM nos dois horários: " + intervalo[0]);
 		}
-		var inicio = converter(intervalo[1], intervalo[2] || intervalo[3], intervalo[4], false);
-		var fim = converter(intervalo[5], intervalo[6] || intervalo[7], intervalo[8], true);
+		var inicio = converter(intervalo[1], intervalo[2] || intervalo[3], intervalo[4], false, intervalo[0]);
+		var fim = converter(intervalo[5], intervalo[6] || intervalo[7], intervalo[8], true, intervalo[0]);
 		if (minutosHoras(fim, true) <= minutosHoras(inicio, false))
 			fim = fim === "0000" ? "2400" : "+" + fim;
 		diasAtuais.forEach(function(dia) { segmentos.push({ dia: dia, inicio: inicio, fim: fim }); });
 		posicao += intervalo[0].length;
 		resto = normal.slice(posicao);
-		var separador = /^(?:[ \t]*[,;][ \t]*|[ \t]*\r?\n[ \t]*)/.exec(resto);
+		var separador = /^(?:[ \t]*[,;|][ \t]*|[ \t]*\r?\n[ \t]*)/.exec(resto);
 		if (separador) {
 			posicao += separador[0].length;
 			if (!normal.slice(posicao).trim()) throw new Error("Intervalo incompleto no fim do texto.");

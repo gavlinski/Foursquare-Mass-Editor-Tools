@@ -628,6 +628,28 @@ test.describe('Edição de horas', () => {
     await campo.fill('seg 08:00-12:00, 13:00-18:00; ter 12 am-12 pm');
     await importar.click();
     expect(await obterProposta()).toEqual(['1,0800,1200', '1,1300,1800', '2,0000,1200']);
+    await campo.fill('Seg-Sáb 10h30–14h30 | 19h–23h');
+    await importar.click();
+    await expect(page.locator('#hoursStatus')).toContainText('importados');
+    expect(await obterProposta()).toEqual([1, 2, 3, 4, 5, 6]
+      .flatMap(dia => [`${dia},1030,1430`, `${dia},1900,2300`]).sort());
+    await campo.fill('sex 11:15-12:45 | 13:10-23:59');
+    await importar.click();
+    expect(await obterProposta()).toEqual(['5,1115,1245', '5,1310,2359']);
+    await campo.fill('sex 10:30 am-11:45 pm; sáb 22h30-02h15');
+    await importar.click();
+    expect(await obterProposta()).toEqual(['5,1030,2345', '6,2230,+0215']);
+    const propostaValida = await obterProposta();
+    for (const [texto, mensagem] of [
+      ['seg 10h30-14h60', 'fechamento'],
+      ['seg 24h-25h', 'abertura']
+    ]) {
+      await campo.fill(texto);
+      await importar.click();
+      await expect(page.locator('#hoursStatus')).toContainText(mensagem);
+      await expect(page.locator('#hoursStatus')).toContainText(texto.slice(4));
+      expect(await obterProposta()).toEqual(propostaValida);
+    }
     await campo.fill('qua 08:00-08:00');
     await importar.click();
     expect(await obterProposta()).toEqual(['3,0800,+0800']);
@@ -644,6 +666,19 @@ test.describe('Edição de horas', () => {
     await importar.click();
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
     await expect(page.locator('input[name=hours]').first()).toHaveValue(comercial.join(';'));
+  });
+
+  test('aplica horários colados com minutos e barra vertical aos dias informados', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await abrirHoras(page);
+    await page.locator('#hoursPasteNew').fill('Seg-Sáb 10h30–14h30 | 19h–23h');
+    await page.getByRole('button', { name: 'Importar', exact: true }).click();
+    await expect(page.locator('#hoursContainer')).toContainText('10:30–14:30');
+    await expect(page.locator('#hoursContainer')).toContainText('19:00–23:00');
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    const esperado = [1, 2, 3, 4, 5, 6]
+      .flatMap(dia => [`${dia},1030,1430`, `${dia},1900,2300`]).join(';');
+    await expect(page.locator('input[name=hours]').first()).toHaveValue(esperado);
   });
 
   test('mantém os controles de edição acessíveis em tela estreita', async ({ page }) => {
