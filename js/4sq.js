@@ -1331,9 +1331,29 @@ function lerHorarioEditor(texto, fim) {
 function inicializarEditorHoras() {
 	// SimpleTextarea recria o elemento e descarta o placeholder nativo.
 	dojo.byId("hoursPasteNew").setAttribute("placeholder", "seg-sex 08:00-12:00, 13:00-22:00");
+	var grupoDias = document.querySelector("#hoursEditTab .hours-editor-days");
+	grupoDias.id = "hoursDays";
 	document.querySelectorAll('#hoursEditTab [data-hours-day]').forEach(function(botao) {
-		botao.addEventListener("click", function() {
-			botao.setAttribute("aria-pressed", botao.getAttribute("aria-pressed") === "true" ? "false" : "true");
+		botao.addEventListener("click", function(event) {
+			if (botao.disabled) return;
+			var dia = Number(botao.getAttribute("data-hours-day"));
+			var estado = botao.getAttribute("aria-pressed") !== "true";
+			var ancora = horasDialogo.ancoraDia;
+			if (!event.shiftKey || ancora == null) {
+				horasDialogo.ancoraDia = dia;
+				botao.setAttribute("aria-pressed", String(estado));
+				return;
+			}
+			var inicio = Math.min(ancora, dia), fim = Math.max(ancora, dia);
+			var elegiveis = 0;
+			document.querySelectorAll('#hoursEditTab [data-hours-day]').forEach(function(outro) {
+				var numero = Number(outro.getAttribute("data-hours-day"));
+				if (!outro.disabled && numero >= inicio && numero <= fim) {
+					elegiveis++;
+					outro.setAttribute("aria-pressed", String(estado));
+				}
+			});
+			if (inicio !== fim && elegiveis > 1) destroyTooltip("hoursDays");
 		});
 	});
 	var inputs = [dojo.byId("hoursEditStart"), dojo.byId("hoursEditEnd")];
@@ -1557,11 +1577,20 @@ function horarioNaoConfirmado(horario) {
 		!(horario.pendente && !horario.valor.trim()));
 }
 
+function alvoIndividualHorasElegivel(i) {
+	var form = document.forms[i];
+	var campo = form && form.elements.namedItem("hours");
+	var selecao = form && form.elements.namedItem("selecao");
+	return Boolean(campo && !campo.disabled && !campo.readOnly && selecao && !selecao.disabled);
+}
+
 function atualizarEscopoHoras() {
 	if (!horasDialogo.aberto) return;
 	var todos = dijit.byId("editAllHoursCheckbox").get("checked");
 	var alvos = Array.from(dojo.query("input[name=selecao]")).map(function(input, i) {
-		return !input.disabled && (todos || input.checked) ? i : -1;
+		var selecionado = horasDialogo.alvoIndividual == null ? input.checked : i === horasDialogo.alvoIndividual;
+		return !input.disabled && (todos || selecionado) &&
+			(horasDialogo.alvoIndividual == null || alvoIndividualHorasElegivel(i)) ? i : -1;
 	}).filter(function(i) { return i >= 0; });
 	horasDialogo.alvos = alvos;
 	horasDialogo.referencia = [];
@@ -1613,19 +1642,29 @@ function limparRascunhoHoras() {
 	document.querySelectorAll('#hoursEditTab [data-hours-day]').forEach(function(botao) {
 		botao.setAttribute("aria-pressed", "false");
 	});
+	horasDialogo.ancoraDia = null;
 	var campos = dojo.byId("hoursPasteTab").hidden ? ["hoursEditStart", "hoursEditEnd"] : ["hoursPasteNew"];
 	campos.forEach(function(id) { dijit.byId(id).set("value", ""); });
 }
 
-function abrirEditorHoras() {
+function abrirEditorHoras(indice) {
+	var individual = typeof indice === "number";
+	if (individual && !alvoIndividualHorasElegivel(indice)) {
+		console.warn("⚠️ Não é possível editar as horas deste local.");
+		return;
+	}
 	var selecionadas = dojo.query("input[name=selecao]:checked").length > 0;
-	horasDialogo = { dias: {}, removidos: [], removerTudo: false, referencia: [], alvos: [], aberto: false, geracao: horasDialogo.geracao + 1 };
+	horasDialogo = { dias: {}, removidos: [], removerTudo: false, referencia: [], alvos: [], aberto: false,
+		alvoIndividual: individual ? indice : null, ancoraDia: null, geracao: horasDialogo.geracao + 1 };
+	createTooltip("hoursDays",
+		"<span style=\"font-size: 12px\">Utilize a tecla <b>Shift</b> para selecionar<br>um intervalo de dias.</span>",
+		["above"]);
 	document.querySelectorAll('#hoursEditTab [data-hours-day]').forEach(function(botao) { botao.setAttribute("aria-pressed", "false"); });
 	["hoursEditStart", "hoursEditEnd", "hoursEditLabel", "hoursPasteNew"].forEach(function(id) { dijit.byId(id).set("value", ""); });
 	dijit.byId("hoursEditAlwaysOpen").set("checked", false, false);
 	atualizarControlesHoras24(false);
 	alternarModoHoras(false);
-	dijit.byId("editAllHoursCheckbox").set("checked", !selecionadas);
+	dijit.byId("editAllHoursCheckbox").set("checked", !individual && !selecionadas);
 	horasDialogo.aberto = true;
 	dijit.byId("dlg_hours").show();
 	atualizarEscopoHoras();
@@ -1728,6 +1767,8 @@ function aplicarHoras() {
 	try {
 		if (horasDialogo.carregando || !horasDialogo.alvos.length)
 			throw new Error("Selecione locais ou marque a opção para aplicar a todos e aguarde o carregamento.");
+		if (horasDialogo.alvoIndividual != null && horasDialogo.alvos.some(function(i) { return !alvoIndividualHorasElegivel(i); }))
+			throw new Error("Um dos locais não está mais disponível para editar horas.");
 		var dias = Object.keys(horasDialogo.dias);
 		if (!dias.length && !horasDialogo.removidos.length && !horasDialogo.removerTudo)
 			throw new Error("Configure ao menos um dia.");
@@ -2427,6 +2468,25 @@ function inicializarSugestoesHoras() {
 }
 
 dojo.addOnLoad(inicializarSugestoesHoras);
+
+function inicializarAtalhosHoras() {
+	document.querySelectorAll(".hours-field-shortcut").forEach(function(atalho) {
+		createTooltip(atalho.id, "Editar horas", ["above"]);
+		atalho.addEventListener("click", function(event) {
+			event.preventDefault();
+			var input = atalho.parentNode.querySelector("input[name=hours]");
+			abrirEditorHoras(indiceLinhaDoInput(input));
+		});
+		atalho.addEventListener("keydown", function(event) {
+			if (event.key === " ") {
+				event.preventDefault();
+				atalho.click();
+			}
+		});
+	});
+}
+
+dojo.addOnLoad(inicializarAtalhosHoras);
 
 function processarCategoriaBusca(id, nome, icone, focarArvore) {
 	var result = adicionarCategoriaSelecionada(id, nome, icone);
@@ -3229,12 +3289,14 @@ function escapeTooltipHtml(value) {
 	});
 }
 
-function createTooltip(target_id, content) {
+function createTooltip(target_id, content, position) {
 	destroyTooltip(target_id);
-	var tooltip = new dijit.Tooltip({
+	var options = {
 		connectId: [target_id],
 		label: content
-	});
+	};
+	if (position) options.position = position;
+	var tooltip = new dijit.Tooltip(options);
 	tooltip.domNode.id = 'tt_' + target_id;
 	document.body.appendChild(tooltip.domNode);
 }
@@ -3243,6 +3305,7 @@ var indiceAncoraSelecao = null;
 
 function inicializarSelecaoEmIntervalo() {
 	var checkboxes = dojo.query("input[name=selecao]");
+	var dicasAtivas = checkboxes.length >= 3;
 
 	checkboxes.forEach(function(checkbox) {
 		var checkboxWidget = dijit.byId(checkbox.id);
@@ -3250,18 +3313,21 @@ function inicializarSelecaoEmIntervalo() {
 
 		var indiceCheckbox = parseInt(checkbox.value, 10);
 		dojo.connect(checkboxWidget.domNode, "onclick", function(event) {
+			if (checkboxWidget.get("disabled")) return;
 			if (!event.shiftKey || indiceAncoraSelecao === null) {
 				indiceAncoraSelecao = indiceCheckbox;
 				return;
 			}
 
+			var ancora = indiceAncoraSelecao;
 			window.setTimeout(function() {
 				var widgetClicado = dijit.byId(checkbox.id);
-				if (!widgetClicado) return;
+				if (!widgetClicado || widgetClicado.get("disabled")) return;
 
 				var estadoDesejado = widgetClicado.get("checked");
-				var inicio = Math.min(indiceAncoraSelecao, indiceCheckbox);
-				var fim = Math.max(indiceAncoraSelecao, indiceCheckbox);
+				var inicio = Math.min(ancora, indiceCheckbox);
+				var fim = Math.max(ancora, indiceCheckbox);
+				var elegiveis = 0;
 
 				checkboxes.forEach(function(checkboxIntervalo) {
 					var indiceIntervalo = parseInt(checkboxIntervalo.value, 10);
@@ -3269,15 +3335,23 @@ function inicializarSelecaoEmIntervalo() {
 
 					var widgetIntervalo = dijit.byId(checkboxIntervalo.id);
 					if (widgetIntervalo && !widgetIntervalo.get("disabled")) {
+						elegiveis++;
 						widgetIntervalo.set("checked", estadoDesejado);
 					}
 				});
 
+				if (dicasAtivas && inicio !== fim && elegiveis > 1) {
+					checkboxes.forEach(function(item) {
+						var widget = dijit.byId(item.id);
+						if (widget) destroyTooltip(widget.domNode.id || item.id);
+					});
+					dicasAtivas = false;
+				}
 				atualizarItensMenuMais();
 			}, 0);
 		});
 
-		if (checkboxes.length >= 3) {
+		if (dicasAtivas) {
 			var tooltipTargetId = checkboxWidget.domNode.id || checkbox.id;
 			createTooltip(
 				tooltipTargetId,
@@ -5126,7 +5200,7 @@ dojo.addOnLoad(function inicializar() {
 		subMenu2.addChild(new dijit.MenuItem({
 			label: "Horas",
 			id: "menu2ItemHours",
-			onClick: abrirEditorHoras
+			onClick: function() { abrirEditorHoras(); }
 		}));
 	}
 	dojo.query("input[name=hours]").forEach(function(input, index) {

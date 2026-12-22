@@ -32,7 +32,9 @@ async function abrirEditor(page: Page, hoursIncompletos = false, options: {
   parcial?: boolean;
   respostaHours?: object;
   campos?: string[];
+  venueIds?: string[];
 } = {}) {
+  const editorIds = options.venueIds ?? ids;
   await page.context().addCookies([{
     name: 'oauth_token', value: 'test-token', domain: 'localhost', path: '/',
     secure: true, httpOnly: false, sameSite: 'Lax'
@@ -75,7 +77,7 @@ async function abrirEditor(page: Page, hoursIncompletos = false, options: {
     });
   });
   const form = new URLSearchParams();
-  form.set('textarea', ids.join('\n'));
+  form.set('textarea', editorIds.join('\n'));
   for (const campo of options.campos ?? ['nome', 'horas']) form.append('campos3[]', campo);
   const response = await page.request.post('/4sqmet/load.php', {
     headers: { 'content-type': 'application/x-www-form-urlencoded' }, data: form.toString()
@@ -89,14 +91,18 @@ async function abrirEditor(page: Page, hoursIncompletos = false, options: {
     }, options.venues);
   }
   await page.goto('/4sqmet/edit.php');
-  await page.waitForFunction(() => {
+  const temHoras = (options.campos ?? ['nome', 'horas']).includes('horas');
+  await page.waitForFunction(id => {
     const w = window as Window & { dijit?: { byId(id: string): unknown } };
-    return Boolean(w.dijit?.byId('menu2ItemHours'));
-  }, { timeout: 30_000 });
-  await expect.poll(() => page.evaluate(() => {
-    const w = window as Window & { horarios?: Array<{ conhecido: boolean }> };
-    return w.horarios?.filter(Boolean).length || 0;
-  }), { timeout: 30_000 }).toBe(ids.length);
+    return Boolean(w.dijit?.byId(id));
+  }, temHoras ? 'menu2ItemHours' : 'menuEditar', { timeout: 30_000 });
+  if (temHoras) {
+    await expect.poll(() => page.evaluate(() => {
+      const w = window as Window & { horarios?: Array<{ conhecido: boolean }> };
+      return w.horarios?.filter(Boolean).length || 0;
+    }), { timeout: 30_000 }).toBe(editorIds.length);
+  }
+  await expect(page.locator('body')).not.toHaveClass(/loading/, { timeout: 30_000 });
 }
 
 async function abrirHoras(page: Page, colar = true, verificarMenu = false) {
@@ -121,6 +127,338 @@ async function fecharDias(page: Page) {
 }
 
 test.describe('Edição de horas', () => {
+  test('atalho abre para a linha, preserva a seleção e permite alternar o escopo', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('checked', true);
+    });
+    const campos = page.locator('input[name=hours]');
+    const atalho = page.getByRole('button', { name: 'Editar horas do local 2', includeHidden: true });
+    await expect(atalho).toBeHidden();
+    await campos.nth(1).focus();
+    await expect(atalho).toBeVisible();
+    await expect(atalho).toHaveCSS('transition-duration', '0.3s, 0.25s, 0s');
+    await page.keyboard.press('Tab');
+    await expect(atalho).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.locator('#dlg_hours')).toBeVisible();
+    const alvos = () => page.evaluate(() => (window as Window & { horasDialogo: { alvos: number[] } }).horasDialogo.alvos);
+    await expect.poll(alvos).toEqual([1]);
+    await expect(page.locator('#selecao0')).toBeChecked();
+    await expect(page.locator('#selecao1')).not.toBeChecked();
+    const todos = page.locator('#editAllHoursCheckbox');
+    await expect(todos).not.toBeChecked();
+    await page.locator('label[for=editAllHoursCheckbox]').click();
+    await expect.poll(alvos).toEqual([0, 1]);
+    await page.locator('label[for=editAllHoursCheckbox]').click();
+    await expect.poll(alvos).toEqual([1]);
+    await expect(page.locator('#hoursStatus')).toContainText('Configure os dias');
+    await page.locator('#hoursEditTab [data-hours-day="1"]').click();
+    await page.locator('#hoursEditStart').fill('09:00');
+    await page.locator('#hoursEditEnd').fill('17:00');
+    await page.locator('#hoursEditAdd_button').click();
+    await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await expect(campos.first()).toHaveValue('');
+    await expect(campos.nth(1)).toHaveValue('1,0900,1700');
+    await expect(page.locator('#selecao0')).toBeChecked();
+    await expect(page.locator('#selecao1')).not.toBeChecked();
+  });
+
+  test('atalho acompanha foco, hover e movimento reduzido sem alterar o layout', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 375, height: 800 });
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    const campo = page.locator('input[name=hours]').first();
+    const atalho = page.getByRole('button', { name: 'Editar horas do local 1', includeHidden: true });
+    const wrapper = campo.locator('xpath=ancestor::span[contains(@class,"hours-field")]');
+    const antes = await wrapper.boundingBox();
+    await campo.focus();
+    await expect(atalho).toBeVisible();
+    await expect(atalho).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.88)');
+    await expect(atalho).toHaveCSS('backdrop-filter', 'blur(3px)');
+    await expect(atalho).toHaveCSS('color', 'rgb(45, 91, 227)');
+    await expect(page.locator('#hoursSuggestions')).toBeVisible();
+    await atalho.hover();
+    await expect(atalho).toHaveText('');
+    await expect(atalho).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.88)');
+    await expect(atalho).toHaveCSS('color', 'rgb(79, 120, 240)');
+    await expect(atalho.locator('svg')).toHaveCount(1);
+    const tooltip = page.locator('.dijitTooltipContainer').filter({ hasText: 'Editar horas', visible: true });
+    await expect(tooltip).toBeVisible();
+    const caixaTooltip = await tooltip.boundingBox();
+    const caixaAtalho = await atalho.boundingBox();
+    const caixaCampo = await wrapper.boundingBox();
+    expect(caixaTooltip!.y + caixaTooltip!.height).toBeLessThanOrEqual(caixaAtalho!.y);
+    expect(caixaAtalho!.width).toBeLessThanOrEqual(24);
+    expect(caixaCampo!.x + caixaCampo!.width - caixaAtalho!.x - caixaAtalho!.width).toBeGreaterThanOrEqual(2);
+    await expect(atalho).toHaveCSS('transition-duration', '0s');
+    const depois = await wrapper.boundingBox();
+    expect(depois?.width).toBe(antes?.width);
+    await atalho.click();
+    await expect(page.locator('#hoursSuggestions')).toBeHidden();
+    await expect(page.locator('#dlg_hours')).toBeVisible();
+    await expect(tooltip).toBeHidden();
+  });
+
+  test('mantém o fundo claro e a borda do campo com e sem texto sob o atalho', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await page.addStyleTag({ content: '.hours-field-shortcut svg { visibility: hidden; }' });
+    const campo = page.locator('input[name=hours]').first();
+    const widget = campo.locator('xpath=ancestor::div[contains(@class,"dijitTextBox")]');
+    const atalho = page.locator('#hoursShortcut0');
+
+    async function amostrar() {
+      const botao = (await atalho.boundingBox())!;
+      const caixa = (await widget.boundingBox())!;
+      const imagem = (await page.screenshot({ scale: 'css' })).toString('base64');
+      return page.evaluate(async ({ imagem, botao, caixa }) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${imagem}`;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0);
+        const pixels = ctx.getImageData(Math.ceil(botao.x + 2), Math.ceil(botao.y + 3),
+          Math.floor(botao.width - 4), Math.floor(botao.height - 6)).data;
+        let maisEscuro = 255;
+        for (let i = 0; i < pixels.length; i += 4) {
+          maisEscuro = Math.min(maisEscuro, pixels[i], pixels[i + 1], pixels[i + 2]);
+        }
+        const borda = Array.from(ctx.getImageData(Math.floor(caixa.x + caixa.width - 1),
+          Math.floor(caixa.y + caixa.height / 2), 1, 1).data);
+        return { maisEscuro, borda };
+      }, { imagem, botao, caixa });
+    }
+
+    for (const valor of ['', Array(18).fill('1,0800,2200').join(';')]) {
+      await campo.fill(valor);
+      await campo.evaluate((input: HTMLInputElement) => {
+        input.setSelectionRange(input.value.length, input.value.length);
+        input.scrollLeft = input.scrollWidth;
+      });
+      await expect(atalho).toBeVisible();
+      const visivel = await amostrar();
+      await atalho.evaluate(element => { element.style.visibility = 'hidden'; });
+      const oculto = await amostrar();
+      await atalho.evaluate(element => { element.style.removeProperty('visibility'); });
+      expect(visivel.maisEscuro).toBeGreaterThan(220);
+      if (valor) expect(oculto.maisEscuro).toBeLessThan(180);
+      expect(visivel.borda).toEqual(oculto.borda);
+    }
+  });
+
+  test('ícones de categoria e rede possuem hover consistente preservando a opacidade da rede', async ({ page }) => {
+    await abrirEditor(page, false, {
+      campos: ['nome', 'horas', 'redes'],
+      respostaHours: { hours: {} },
+      venues: [{ id: ids[1], venueChains: [{
+        id: '550000000000000000000001', bestName: { name: 'Rede de teste' },
+        logo: { prefix: 'https://image.test/', suffix: 'logo.png' }
+      }] }]
+    });
+    for (const [link, imagem, opacidade] of [
+      ['#catLnk0', '#catImg0', '1'],
+      ['#chainLnk0', '#chainImg0', '0.4'],
+      ['#chainLnk1', '#chainImg1', '1']
+    ]) {
+      const icone = page.locator(imagem);
+      await expect(icone).toHaveCSS('opacity', opacidade);
+      await expect(icone).toHaveCSS('transition-duration', '0.25s');
+      await page.locator(link).hover();
+      await expect(icone).toHaveCSS('filter', 'opacity(0.65)');
+      await expect(icone).toHaveCSS('opacity', opacidade);
+      await page.locator('header').hover();
+      await expect(icone).toHaveCSS('filter', 'none');
+    }
+    await page.locator('#catLnk0').click();
+    await expect(page.locator('#dlg_cats')).toBeVisible();
+    await page.locator('#dlg_cats').getByRole('button', { name: 'Cancelar' }).last().click();
+    await expect(page.locator('#dlg_cats')).toBeHidden();
+    await page.locator('#chainLnk0').click();
+    await expect(page.locator('#dlg_chains')).toBeVisible();
+  });
+
+  test('atalho ignora linha desabilitada e todos inclui apenas locais elegíveis', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      const campo = document.querySelectorAll<HTMLInputElement>('input[name=hours]')[0];
+      w.dijit.byId(campo.id).set('disabled', true);
+    });
+    await page.locator('.hours-field-shortcut').first().evaluate(element => (element as HTMLElement).click());
+    await expect(page.locator('#dlg_hours')).toBeHidden();
+    await page.locator('input[name=hours]').nth(1).focus();
+    await page.getByRole('button', { name: 'Editar horas do local 2' }).click();
+    await expect(page.locator('#dlg_hours')).toBeVisible();
+    const alvos = () => page.evaluate(() => (window as Window & { horasDialogo: { alvos: number[] } }).horasDialogo.alvos);
+    await expect.poll(alvos).toEqual([1]);
+    await page.locator('label[for=editAllHoursCheckbox]').click();
+    await expect.poll(alvos).toEqual([1]);
+  });
+
+  test('mostra ajuda de Shift em cada dia por hover e foco', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await abrirHoras(page, false);
+    const dias = page.locator('#hoursEditTab [data-hours-day]');
+    const dica = page.locator('.dijitTooltipContainer').filter({
+      hasText: /Utilize a tecla Shift para selecionar\s*um intervalo de dias\./,
+      visible: true
+    });
+    for (let i = 0; i < 7; i++) {
+      await dias.nth(i).hover();
+      await expect(dica).toBeVisible();
+    }
+    const grupo = (await page.locator('#hoursDays').boundingBox())!;
+    const tooltip = (await dica.boundingBox())!;
+    expect(tooltip.y + tooltip.height).toBeLessThanOrEqual(grupo.y);
+    await expect(dica.locator('b')).toHaveText('Shift');
+    await expect(dica.locator('br')).toHaveCount(1);
+    await page.locator('#hoursEditStart').hover();
+    await page.locator('#hoursEditStart').focus();
+    await expect(dica).toBeHidden();
+    await dias.first().focus();
+    await expect(dica).toBeVisible();
+    await dias.first().click({ modifiers: ['Shift'] });
+    await expect(page.locator('#tt_hoursDays')).toHaveCount(1);
+    await dias.first().click({ modifiers: ['Shift'] });
+    await expect(page.locator('#tt_hoursDays')).toHaveCount(1);
+    await page.keyboard.press('Space');
+    await expect(dias.first()).toHaveAttribute('aria-pressed', 'true');
+    await dias.last().hover();
+    await expect(dica).toBeVisible();
+    await dias.nth(5).click({ modifiers: ['Shift'] });
+    await expect(dias.nth(5)).toHaveAttribute('aria-pressed', 'true');
+    await expect(dica).toBeHidden();
+    await expect(page.locator('#tt_hoursDays')).toHaveCount(0);
+    await page.locator('#hoursEditStart').hover();
+    await dias.last().hover();
+    await page.waitForTimeout(800);
+    await expect(dica).toBeHidden();
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).filter({ visible: true }).last().click();
+    await abrirHoras(page, false);
+    await dias.first().hover();
+    await expect(dica).toBeVisible();
+  });
+
+  test('oculta a ajuda de Shift dos locais após intervalo válido e restaura em nova edição', async ({ page }) => {
+    const locais = [...ids, '650357c46060344f05e24d65', '650357c46060344f05e24d66'];
+    await abrirEditor(page, false, { venueIds: locais, respostaHours: { hours: {} } });
+    const checkbox = (index: number) => page.locator(`#selecao${index}`);
+    const dica = page.locator('.dijitTooltipContainer').filter({
+      hasText: /Utilize a tecla Shift para selecionar\s*um intervalo de locais\./,
+      visible: true
+    });
+    const dicasRegistradas = () => page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { domNode: HTMLElement } } };
+      return Array.from(document.querySelectorAll<HTMLInputElement>('input[name=selecao]'))
+        .filter(input => document.getElementById(`tt_${w.dijit.byId(input.id).domNode.id || input.id}`)).length;
+    });
+    await checkbox(0).hover();
+    await expect(dica).toBeVisible();
+    await checkbox(0).click({ modifiers: ['Shift'] });
+    expect(await dicasRegistradas()).toBe(4);
+    await checkbox(0).click({ modifiers: ['Shift'] });
+    expect(await dicasRegistradas()).toBe(4);
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao1').set('disabled', true);
+      w.dijit.byId('selecao0').set('disabled', true);
+    });
+    await checkbox(2).click({ modifiers: ['Shift'] });
+    expect(await dicasRegistradas()).toBe(4);
+    await checkbox(2).click();
+    await page.evaluate(() => {
+      const w = window as Window & { dijit: { byId(id: string): { set(name: string, value: boolean): void } } };
+      w.dijit.byId('selecao0').set('disabled', false);
+    });
+    await checkbox(0).click();
+    await checkbox(2).click({ modifiers: ['Shift'] });
+    await expect(checkbox(0)).toBeChecked();
+    await expect(checkbox(1)).not.toBeChecked();
+    await expect(checkbox(2)).toBeChecked();
+    await expect.poll(dicasRegistradas).toBe(0);
+    await expect(dica).toBeHidden();
+    await checkbox(3).hover();
+    await page.waitForTimeout(800);
+    await expect(dica).toBeHidden();
+    await checkbox(2).click();
+    await checkbox(0).click({ modifiers: ['Shift'] });
+    await expect(checkbox(0)).not.toBeChecked();
+    await expect(checkbox(2)).not.toBeChecked();
+    await abrirHoras(page, false);
+    await page.locator('#hoursEditTab [data-hours-day]').first().hover();
+    await expect(page.locator('.dijitTooltipContainer').filter({
+      hasText: /um intervalo de dias\./, visible: true
+    })).toBeVisible();
+
+    await abrirEditor(page, false, {
+      venueIds: [locais[1], locais[2], locais[3]], respostaHours: { hours: {} }
+    });
+    await checkbox(0).hover();
+    await expect(dica).toBeVisible();
+    expect(await dicasRegistradas()).toBe(3);
+    await abrirHoras(page, false);
+    const dias = page.locator('#hoursEditTab [data-hours-day]');
+    await dias.first().click();
+    await dias.nth(2).click();
+    await dias.first().click();
+    await dias.nth(2).click({ modifiers: ['Shift'] });
+    await expect(dias.nth(1)).toHaveAttribute('aria-pressed', 'false');
+    await expect(dias.nth(2)).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#tt_hoursDays')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).filter({ visible: true }).last().click();
+    await checkbox(0).hover();
+    await expect(dica).toBeVisible();
+    await checkbox(0).click();
+    await checkbox(2).click();
+    await checkbox(0).click();
+    await checkbox(2).click({ modifiers: ['Shift'] });
+    await expect(checkbox(0)).not.toBeChecked();
+    await expect(checkbox(2)).not.toBeChecked();
+    await expect.poll(dicasRegistradas).toBe(0);
+  });
+
+  test('seleciona e desseleciona intervalos de dias com Shift', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await abrirHoras(page, false);
+    const dia = (numero: number) => page.locator(`#hoursEditTab [data-hours-day="${numero}"]`);
+    const estados = () => page.locator('#hoursEditTab [data-hours-day]').evaluateAll(
+      botoes => botoes.map(botao => botao.getAttribute('aria-pressed'))
+    );
+    await dia(2).click();
+    await dia(5).click({ modifiers: ['Shift'] });
+    expect(await estados()).toEqual(['false', 'true', 'true', 'true', 'true', 'false', 'false']);
+    await dia(4).click();
+    await dia(2).click({ modifiers: ['Shift'] });
+    expect(await estados()).toEqual(['false', 'false', 'false', 'false', 'true', 'false', 'false']);
+    await dia(7).click();
+    await dia(5).click({ modifiers: ['Shift'] });
+    expect(await estados()).toEqual(['false', 'false', 'false', 'false', 'false', 'false', 'false']);
+    await dia(3).click({ modifiers: ['Shift'] });
+    expect(await estados()).toEqual(['false', 'false', 'true', 'true', 'true', 'true', 'true']);
+    await page.locator('#hoursEditAdd_arrow').click();
+    await page.getByRole('menuitem', { name: 'Limpar', exact: true }).click();
+    await dia(5).click({ modifiers: ['Shift'] });
+    expect(await estados()).toEqual(['false', 'false', 'false', 'false', 'true', 'false', 'false']);
+    await page.locator('label[for=hoursEditAlwaysOpen]').click();
+    await expect(dia(2)).toBeDisabled();
+    await page.locator('label[for=hoursEditAlwaysOpen]').click();
+    await expect(dia(5)).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).filter({ visible: true }).last().click();
+    await abrirHoras(page, false);
+    await dia(2).click({ modifiers: ['Shift'] });
+    expect(await estados()).toEqual(['false', 'true', 'false', 'false', 'false', 'false', 'false']);
+  });
+
+  test('não exibe atalho quando horas não está selecionado', async ({ page }) => {
+    await abrirEditor(page, false, { campos: ['nome'] });
+    await expect(page.locator('.hours-field-shortcut')).toHaveCount(0);
+  });
+
   for (const largura of [1000, 375, 320]) {
     test(`mantém a fonte dos dias consistente ao alternar modos em viewport de ${largura}px`, async ({ page }) => {
       await page.setViewportSize({ width: largura, height: 900 });

@@ -275,11 +275,21 @@ function renderizarCampo(string $tipo, string $name, array $config, int $ajusteI
     $flex = $grow > 0 ? $grow . ' 1 ' . $width . 'em' : '0 0 ' . $width . 'em';
     $maxStyle = isset($config['max']) ? ' max-width: ' . $config['max'] . ';' : '';
 
-    return '<input type="text" dojoType="dijit.form.TextBox" name="' . htmlspecialchars($name) . '" ' .
+    $estilo = 'flex: ' . $flex . '; min-width: ' . $min . ';' . $maxStyle . ' margin-left: 5px;';
+    $campoHoras = $name === 'hours';
+    $input = '<input type="text" dojoType="dijit.form.TextBox" name="' . htmlspecialchars($name) . '" ' .
            ($maxlength !== null ? 'maxlength="' . $maxlength . '" ' : '') . 'value="" placeHolder="' . $placeholder . '" ' .
-           'style="flex: ' . $flex . '; min-width: ' . $min . ';' . $maxStyle . ' margin-left: 5px;" ' .
+           'style="' . ($campoHoras ? 'width: 100%; min-width: 0; box-sizing: border-box;' : $estilo) . '" ' .
            'onchange="verificarAlteracao(this, ' . $indice . ')" ' .
            'data-name-ptbr="' . $namePtbr . '">' . chr(10);
+    if (!$campoHoras) {
+        return $input;
+    }
+
+    return '<span class="hours-field" style="' . $estilo . '">' . $input .
+           '<a href="#" id="hoursShortcut' . $indice . '" role="button" class="hours-field-shortcut" aria-label="Editar horas do local ' . ($indice + 1) . '" aria-controls="dlg_hours">' .
+           '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>' .
+           '</a></span>' . chr(10);
 }
 
 // Configuração dos campos
