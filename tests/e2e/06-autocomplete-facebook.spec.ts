@@ -657,7 +657,7 @@ test.describe('Main: autocompletes e aba "dentro"', () => {
   test('aplica a seleção global em todos os painéis sem marcar campos indisponíveis', async ({ page }) => {
     await skipIfUnauthenticated(page);
     await page.goto('/4sqmet/main.php');
-    await page.waitForFunction(() => Boolean((window as any).dijit?.byId('accordion')));
+    await page.waitForFunction(() => Boolean((window as any).dijit?.byId?.('accordion')));
     await page.evaluate(() => {
       const w = window as any;
       const selecaoGlobal = [
@@ -671,13 +671,13 @@ test.describe('Main: autocompletes e aba "dentro"', () => {
         ll: '-29.914254,-51.165327',
         campos: { nome: false, telefone: false, facebook: true, redes: false }
       }), { expires: 15 });
-      window.location.reload();
     });
+    await page.reload();
+    await expect(page.locator('#parentSearchMain')).toHaveValue('Local anterior');
 
     await expect(page.locator('#nome5')).toBeChecked();
     await expect(page.locator('#telefone5')).toBeChecked();
     await expect(page.locator('#facebook5')).not.toBeChecked();
-    await expect(page.locator('#parentSearchMain')).toHaveValue('Local anterior');
     await expect(page.locator('#parentIdMain')).toHaveValue('5a177d2ce1f0aa75261b40b6');
     await expect(page.locator('#ll5')).toHaveValue('-29.914254,-51.165327');
 
@@ -700,13 +700,13 @@ test.describe('Main: autocompletes e aba "dentro"', () => {
       await route.fulfill({ status: 302, headers: { location: 'main.php' } });
     });
     await page.goto('/4sqmet/main.php');
-    await page.waitForFunction(() => Boolean((window as any).dijit?.byId('accordion')));
+    await page.waitForFunction(() => Boolean((window as any).dijit?.byId?.('accordion')));
     await page.evaluate(() => {
       const w = window as any;
       w.dojo.cookie('campos', Array(18).fill('true').join('.'), { expires: 15 });
-      window.location.reload();
     });
-    await page.waitForFunction(() => Boolean((window as any).dijit?.byId('f_src')));
+    await page.reload();
+    await expect(page.locator('input[type="checkbox"]#bairro3')).toBeChecked();
     await page.evaluate(() => {
       const w = window as any;
       const pane = w.dijit.byId('accordion').getChildren().find((child: { domNode: HTMLElement }) =>
@@ -721,6 +721,7 @@ test.describe('Main: autocompletes e aba "dentro"', () => {
       page.getByRole('button', { name: /Continuar/i }).filter({ visible: true }).click()
     ]);
 
+    await expect(page.locator('input[type="checkbox"]#bairro3')).toBeChecked();
     for (const id of ['bairro', 'dentro', 'instagram', 'descricao', 'menu']) {
       await expect(page.locator(`#${id}3`)).toBeChecked();
       await expect(page.locator(`#${id}4`)).toBeDisabled();
