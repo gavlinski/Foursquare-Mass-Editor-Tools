@@ -10,6 +10,10 @@ declare global {
       valor: string;
       pendente: boolean;
     } | null>;
+    horasDialogo: {
+      alvos: number[];
+      dias: Record<string, Array<{ dia: number; inicio: string; fim: string }>>;
+    };
     csv: string[][];
     linhasEditadas: number[];
     salvarVenues(): void;
@@ -153,7 +157,7 @@ test.describe('Edição de horas', () => {
     await expect(atalho).toBeFocused();
     await page.keyboard.press('Space');
     await expect(page.locator('#dlg_hours')).toBeVisible();
-    const alvos = () => page.evaluate(() => (window as Window & { horasDialogo: { alvos: number[] } }).horasDialogo.alvos);
+    const alvos = () => page.evaluate(() => window.horasDialogo.alvos);
     await expect.poll(alvos).toEqual([1]);
     await expect(page.locator('#selecao0')).toBeChecked();
     await expect(page.locator('#selecao1')).not.toBeChecked();
@@ -173,6 +177,34 @@ test.describe('Edição de horas', () => {
     await expect(campos.nth(1)).toHaveValue('1,0900,1700');
     await expect(page.locator('#selecao0')).toBeChecked();
     await expect(page.locator('#selecao1')).not.toBeChecked();
+  });
+
+  test.describe('atalho em dispositivos de toque', () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } });
+
+    for (const perdeFoco of [false, true]) {
+      test(`abre a modal ao tocar no lápis${perdeFoco ? ' mesmo se o toque retirar o foco' : ''}`, async ({ page }) => {
+        await abrirEditor(page, false, { respostaHours: { hours: {} } });
+        const campo = page.locator('input[name=hours]').nth(1);
+        const atalho = page.locator('#hoursShortcut1');
+        await campo.tap({ position: { x: 10, y: 10 } });
+        await expect(atalho).toBeVisible();
+        if (perdeFoco) {
+          await atalho.evaluate(element => {
+            const input = element.parentElement?.querySelector<HTMLInputElement>('input[name=hours]');
+            if (!input) throw new Error('Campo de horas não encontrado.');
+            element.addEventListener('pointerdown', event => {
+              if (!event.defaultPrevented) input.blur();
+            }, { once: true });
+          });
+        }
+        await atalho.tap();
+        await expect(page.locator('#dlg_hours')).toBeVisible();
+        await expect.poll(() => page.evaluate(() => window.horasDialogo.alvos)).toEqual([1]);
+        await expect(page.locator('#selecao0')).not.toBeChecked();
+        await expect(page.locator('#selecao1')).not.toBeChecked();
+      });
+    }
   });
 
   test('atalho acompanha foco, hover e movimento reduzido sem alterar o layout', async ({ page }) => {
@@ -304,7 +336,7 @@ test.describe('Edição de horas', () => {
     await page.locator('input[name=hours]').nth(1).focus();
     await page.getByRole('button', { name: 'Editar horas do local 2' }).click();
     await expect(page.locator('#dlg_hours')).toBeVisible();
-    const alvos = () => page.evaluate(() => (window as Window & { horasDialogo: { alvos: number[] } }).horasDialogo.alvos);
+    const alvos = () => page.evaluate(() => window.horasDialogo.alvos);
     await expect.poll(alvos).toEqual([1]);
     await page.locator('label[for=editAllHoursCheckbox]').click();
     await expect.poll(alvos).toEqual([1]);
@@ -955,8 +987,7 @@ test.describe('Edição de horas', () => {
     const campo = page.locator('#hoursPasteNew');
     const importar = page.getByRole('button', { name: 'Importar', exact: true });
     const obterProposta = () => page.evaluate(() => {
-      const w = window as Window & { horasDialogo: { dias: Record<string, Array<{ dia: number; inicio: string; fim: string }>> } };
-      return Object.values(w.horasDialogo.dias).flat().map(s => `${s.dia},${s.inicio},${s.fim}`).sort();
+      return Object.values(window.horasDialogo.dias).flat().map(s => `${s.dia},${s.inicio},${s.fim}`).sort();
     });
     const comercial = [1, 2, 3, 4, 5].map(dia => `${dia},1000,2300`)
       .concat([6, 7].map(dia => `${dia},1200,+0200`)).sort();

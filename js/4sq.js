@@ -2493,6 +2493,10 @@ dojo.addOnLoad(inicializarSugestoesHoras);
 function inicializarAtalhosHoras() {
 	document.querySelectorAll(".hours-field-shortcut").forEach(function(atalho) {
 		createTooltip(atalho.id, "Editar horas", ["above"]);
+		atalho.addEventListener("pointerdown", function(event) {
+			// Mantém o atalho visível até o click em navegadores que não focam links por toque.
+			if (event.pointerType === "touch") event.preventDefault();
+		});
 		atalho.addEventListener("click", function(event) {
 			event.preventDefault();
 			var input = atalho.parentNode.querySelector("input[name=hours]");
