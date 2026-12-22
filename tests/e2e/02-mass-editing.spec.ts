@@ -87,7 +87,7 @@ test.describe('Edição em Massa', () => {
     await expect(page.getByRole('button', { name: /Continuar/i }).filter({ visible: true }).first()).toBeVisible();
   });
 
-  test('main.php impede continuar sem local e não restaura "undefined" na textarea', async ({ page }) => {
+  test('main.php impede continuar sem local com diálogo de aviso e não restaura "undefined"', async ({ page }) => {
     await skipIfUnauthenticated(page);
     await page.context().clearCookies({ name: 'textarea' });
     await page.goto('/4sqmet/main.php');
@@ -103,12 +103,12 @@ test.describe('Edição em Massa', () => {
     await abrirPainelDeIds(page);
     await expect(textarea).toHaveValue('');
 
-    const dialogPromise = page.waitForEvent('dialog');
-    const clickPromise = page.getByRole('button', { name: /Continuar/i }).filter({ visible: true }).click();
-    const dialog = await dialogPromise;
-    expect(dialog.message()).toBe('Informe pelo menos um ID ou URL de local antes de continuar.');
-    await dialog.accept();
-    await clickPromise;
+    await page.getByRole('button', { name: /Continuar/i }).filter({ visible: true }).click();
+    await expect(page.locator('#session-manager-dialog')).toBeVisible();
+    await expect(page.locator('#session-manager-dialog-title')).toHaveText('Atenção');
+    await expect(page.locator('#session-manager-dialog-message')).toContainText('Informe pelo menos um ID ou URL de local antes de continuar.');
+    await expect(page.locator('#session-status-text')).not.toContainText('Informe pelo menos um ID ou URL de local antes de continuar.');
+    await page.locator('#session-manager-dialog-confirm').click();
 
     await expect(page).toHaveURL(/main\.php/);
     await expect(textarea).toHaveValue('');

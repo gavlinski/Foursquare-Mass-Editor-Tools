@@ -13,6 +13,16 @@ dojo.require("dojox.image");
 
 // Utilitários de logging (isLocalhost, debugLog, debugInfo) são providos por session-manager.js
 
+function notificarFormulario(mensagem, tipo) {
+	if (window.sessionManager && typeof window.sessionManager.showApplicationAlert === "function") {
+		window.sessionManager.showApplicationAlert(mensagem, tipo).catch(function(error) {
+			console.error("❌ Não foi possível exibir o alerta do formulário:", error);
+		});
+		return;
+	}
+	console.error("❌ O diálogo do formulário não está disponível:", mensagem);
+}
+
 function obterTokenPagina() {
 	var campo = dojo.byId("oauth_token_scr");
 	return campo ? campo.value : "";
@@ -232,7 +242,7 @@ function configurarBuscaLocalPai() {
 		},
 		onError: function(error) {
 			ctrl.mensagem("Não foi possível validar o local informado.", "error");
-			window.alert(error.message || "Não foi possível validar o local informado.");
+			notificarFormulario(error.message || "Não foi possível validar o local informado.", "error");
 		}
 	});
 	input.addEventListener("input", function() {
@@ -272,11 +282,11 @@ dojo.addOnLoad(function() {
 		if (form_csv.validate()) {
 			if (!arquivo_csv_data) {
 				e.preventDefault();
-				alert("O arquivo precisa ser escolhido");
+				notificarFormulario("O arquivo precisa ser escolhido.", "warning");
 				uploader_csv.inputNode.focus();
 			} else if (arquivo_csv_data.name.split('.').pop() != "csv") {
 				e.preventDefault();
-				alert("O arquivo deve ser do tipo CSV");
+				notificarFormulario("O arquivo deve ser do tipo CSV.", "error");
 				uploader_csv.inputNode.focus();
 			//} else {
 				//alert("Ready to submit data: " + dojo.toJson(form_csv.attr("value")));
@@ -305,7 +315,7 @@ dojo.addOnLoad(function() {
 		if (form_txt.validate()) {
 			if (!arquivo_txt_data) {
 				e.preventDefault();
-				alert("O arquivo precisa ser escolhido");
+				notificarFormulario("O arquivo precisa ser escolhido.", "warning");
 				uploader_txt.inputNode.focus();
 			//} else if (dojo.query('input:checked', 'f_txt').length == 0) {
 				//e.preventDefault();
@@ -359,7 +369,7 @@ dojo.addOnLoad(function() {
 			if (locaisInformados.trim() == "") {
 				e.preventDefault();
 				textarea_ids.set("value", "");
-				alert("Informe pelo menos um ID ou URL de local antes de continuar.");
+				notificarFormulario("Informe pelo menos um ID ou URL de local antes de continuar.", "warning");
 				textarea_ids.focus();
 				locaisInformados = "";
 			//} else if (dojo.query('input:checked', 'f_ids').length == 0) {
@@ -399,7 +409,7 @@ dojo.addOnLoad(function() {
 			} else {
 				debugLog("⚠️ Campo Local é obrigatório");
 				e.preventDefault();
-				alert("O campo Local é obrigatório. Informe as coordenadas (ex: -29.93,-51.16) ou um endereço.");
+				notificarFormulario("O campo Local é obrigatório. Informe as coordenadas (ex: -29.93,-51.16) ou um endereço.", "warning");
 				ll_src.focus();
 				return;
 			}
@@ -423,7 +433,7 @@ dojo.addOnLoad(function() {
 				form_src.domNode.submit();
 			}).catch(function(error) {
 				console.error("❌ Erro ao converter Local em coordenadas:", error);
-				alert(error.message || "Não foi possível converter o Local em coordenadas.");
+				notificarFormulario(error.message || "Não foi possível converter o Local em coordenadas.", "error");
 				if (botaoPesquisa) botaoPesquisa.disabled = false;
 			});
 			return;
@@ -459,7 +469,7 @@ dojo.addOnLoad(function() {
 	dojo.connect(form_dentro, "onSubmit", function(e) {
 		if (!dojo.byId("parentIdMain").value) {
 			e.preventDefault();
-			alert("Selecione na lista o local onde os demais est\u00e3o localizados (ou informe o ID/link).");
+			notificarFormulario("Selecione na lista o local onde os demais estão localizados (ou informe o ID/link).", "warning");
 			dojo.byId("parentSearchMain").focus();
 			return;
 		}
@@ -469,7 +479,7 @@ dojo.addOnLoad(function() {
 				ll_dentro.set("value", coordenadas);
 			} else {
 				e.preventDefault();
-				alert("O campo Coordenadas \u00e9 obrigat\u00f3rio. Informe lat,lng (ex: -29.93,-51.16) ou uma cidade.");
+				notificarFormulario("O campo Coordenadas é obrigatório. Informe lat,lng (ex: -29.93,-51.16) ou uma cidade.", "warning");
 				ll_dentro.focus();
 				return;
 			}

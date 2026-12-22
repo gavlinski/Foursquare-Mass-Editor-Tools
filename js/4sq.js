@@ -86,6 +86,16 @@ function handleMissingOauthToken(contexto) {
 	return false;
 }
 
+function notificarEdicao(mensagem, tipo) {
+	if (window.sessionManager && typeof window.sessionManager.showApplicationAlert === "function") {
+		window.sessionManager.showApplicationAlert(mensagem, tipo).catch(function(error) {
+			console.error("❌ Não foi possível exibir o alerta da edição:", error);
+		});
+		return;
+	}
+	console.error("❌ O diálogo da edição não está disponível:", mensagem);
+}
+
 var categorias = [];
 var redes = [];
 var horarios = [];
@@ -641,7 +651,7 @@ function retryRequest(i) {
 	if (failedRequests[i]) {
 		if (failedRequests[i].acao === "edit" && horarios[i] && horarios[i].pendente) {
 			if (totalEditadas < totalParaSalvar) {
-				window.alert("Aguarde a conclusão dos demais salvamentos antes de tentar novamente.");
+				notificarEdicao("Aguarde a conclusão dos demais salvamentos antes de tentar novamente.", "warning");
 				return;
 			}
 			clearTimeout(timer);
@@ -1763,7 +1773,7 @@ function colarHoras() {
 	} catch (error) { statusHoras(error.message, "error"); }
 }
 
-function aplicarHoras() {
+async function aplicarHoras() {
 	try {
 		if (horasDialogo.carregando || !horasDialogo.alvos.length)
 			throw new Error("Selecione locais ou marque a opção para aplicar a todos e aguarde o carregamento.");
@@ -1815,8 +1825,19 @@ function aplicarHoras() {
 				var artigoDesconhecidos = desconhecidos.length === 1 ? "do local " : "dos locais ";
 				mensagens.push("Os horários " + artigoDesconhecidos + descreverLocais(desconhecidos) + " não foram retornados.");
 			}
-			mensagens.push("A substituição integral pode apagar horários existentes. Continuar?");
-			if (!window.confirm(mensagens.join(" "))) return;
+			mensagens.push("A substituição integral pode apagar horários existentes.");
+			if (!window.sessionManager || typeof window.sessionManager.showDialog !== "function") {
+				statusHoras("Não foi possível confirmar a substituição. Nenhuma alteração foi aplicada.", "error");
+				return;
+			}
+			var confirmar = await window.sessionManager.showDialog({
+				title: "Confirmar substituição de horários",
+				message: mensagens.join(" "),
+				confirmText: "Continuar",
+				cancelText: "Cancelar",
+				confirmVariant: "warning"
+			});
+			if (!confirmar) return;
 		}
 		novas.forEach(function(novo) {
 			var anterior = horarios[novo.i];
@@ -5777,7 +5798,6 @@ function showDialogExportUrls() {
 			var textarea = document.getElementById('exportUrlsTextarea');
 			textarea.select();
 			document.execCommand('copy');
-			alert('URLs copiadas para a área de transferência!');
 			debugInfo('📋 URLs copiadas para o clipboard!');
 
 			// Fecha a modal após copiar
@@ -5833,7 +5853,6 @@ function showDialogExportDirectUrl() {
 			var textarea = document.getElementById('exportDirectUrlTextarea');
 			textarea.select();
 			document.execCommand('copy');
-			alert('URL copiada para a área de transferência!');
 			debugInfo('📋 URL direta copiada para o clipboard!');
 
 			// Fecha a modal após copiar
@@ -5896,7 +5915,7 @@ function showDialogExportCsv() {
 		arq = removerNaoSelecionadas(arq, 1);
 
 	if (arq.length === 0) {
-		alert('Nenhum dado para exportar.');
+		notificarEdicao("Nenhum dado para exportar.", "info");
 		return;
 	}
 

@@ -488,7 +488,7 @@ test.describe('Main: autocompletes e aba "dentro"', () => {
     await expect(status).toBeHidden();
   });
 
-  test('ID de local inexistente mostra erro detalhado em alerta sem expandir a barra', async ({ page }) => {
+  test('ID de local inexistente mostra erro detalhado em diálogo sem alterar a barra de sessão', async ({ page }) => {
     await skipIfUnauthenticated(page);
     await page.route('**/v2/venues/4b8bdc0ff964a52010af32ea**', async route => {
       await route.fulfill({
@@ -509,16 +509,25 @@ test.describe('Main: autocompletes e aba "dentro"', () => {
       const w = window as any;
       w.dijit.byId('accordion').selectChild(w.dijit.byId('paneDentro'), false);
     });
-    const dialogPromise = page.waitForEvent('dialog');
+    let dialogNativoExibido = false;
+    page.on('dialog', async dialog => {
+      dialogNativoExibido = true;
+      await dialog.dismiss();
+    });
     await page.locator('#parentSearchMain').fill('4b8bdc0ff964a52010af32ea');
-    const dialog = await dialogPromise;
-    expect(dialog.message()).toContain('HTTP 400');
-    expect(dialog.message()).toContain('param_error');
-    await dialog.accept();
+    const statusBar = page.locator('#session-status-text');
+    await expect(page.locator('#session-manager-dialog')).toBeVisible();
+    await expect(page.locator('#session-manager-dialog-title')).toHaveText('Erro');
+    await expect(page.locator('#session-manager-dialog-message')).toContainText('HTTP 400');
+    await expect(page.locator('#session-manager-dialog-message')).toContainText('param_error');
+    await expect(statusBar).not.toContainText('HTTP 400');
+    await expect(statusBar).not.toContainText('param_error');
+    expect(dialogNativoExibido).toBe(false);
     const status = page.locator('#parentSearchMainStatus');
     await expect(status).toHaveText('Não foi possível validar o local informado.');
     await expect(status).toBeVisible();
     expect(await status.evaluate(element => element instanceof HTMLElement ? element.offsetHeight : 0)).toBeLessThanOrEqual(18);
+    await page.locator('#session-manager-dialog-confirm').click();
   });
 
   test('busca Dentro usa near com o texto da Região e prioriza local da cidade', async ({ page }) => {

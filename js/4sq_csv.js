@@ -637,12 +637,9 @@ dojo.addOnLoad(function() {
 	/*** Valida OAuth Token via SessionManager moderno ***/
 	if (window.sessionManager) {
 		// Usa o SessionManager moderno
-		window.sessionManager.checkSessionStatus(false).then(isValid => {
+		window.sessionManager.checkSessionStatus(true).then(isValid => {
 			if (!isValid) {
-				console.warn("🔒 Sessão expirada - redirecionando para login");
-				if (window.confirm('Sessão expirada. Por favor, autentique-se novamente no Foursquare®.')) {
-					window.location.href = 'index.php';
-				}
+				console.warn("🔒 Sessão expirada - aguardando a escolha no diálogo de sessão");
 				return;
 			}
 			// Continua com a inicialização normal
@@ -656,9 +653,7 @@ dojo.addOnLoad(function() {
 		const legacyToken = dojo.cookie("oauth_token");
 		if (!legacyToken || legacyToken === "undefined" || legacyToken === "null") {
 			console.warn("🔒 Token legacy não encontrado ou inválido (CSV)");
-			if (window.confirm('Sessão expirada. Por favor, autentique-se novamente no Foursquare®.')) {
-				window.location.href = 'index.php';
-			}
+			window.location.href = 'index.php';
 			return;
 		}
 

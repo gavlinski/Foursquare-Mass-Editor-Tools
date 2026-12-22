@@ -98,6 +98,23 @@ class SessionManager {
         }
     }
 
+    showApplicationAlert(message, type = 'info') {
+        const alertTypes = {
+            info: { title: 'Informação', confirmVariant: 'primary' },
+            warning: { title: 'Atenção', confirmVariant: 'warning' },
+            error: { title: 'Erro', confirmVariant: 'danger' },
+            success: { title: 'Sucesso', confirmVariant: 'success' }
+        };
+        const alertType = alertTypes[type] || alertTypes.info;
+
+        return this.showDialog({
+            title: alertType.title,
+            message,
+            confirmText: 'OK',
+            confirmVariant: alertType.confirmVariant
+        });
+    }
+
     ensureDialogRoot() {
         let root = document.getElementById('session-manager-dialog-root');
 
@@ -151,7 +168,8 @@ class SessionManager {
         const confirmStyles = {
             primary: { background: '#2563eb', color: '#ffffff' },
             danger: { background: '#dc2626', color: '#ffffff' },
-            warning: { background: '#d97706', color: '#ffffff' }
+            warning: { background: '#d97706', color: '#ffffff' },
+            success: { background: '#16a34a', color: '#ffffff' }
         };
         const currentStyle = confirmStyles[confirmVariant] || confirmStyles.primary;
         confirmButton.style.background = currentStyle.background;

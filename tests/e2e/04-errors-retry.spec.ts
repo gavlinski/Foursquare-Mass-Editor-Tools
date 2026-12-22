@@ -102,4 +102,28 @@ test.describe('Erros e Retry', () => {
     expect(body).toHaveProperty('build_source');
   });
 
+  test('version.php mostra falha de cópia sem diálogo bloqueante', async ({ page }) => {
+    let dialogNativoExibido = false;
+    page.on('dialog', async dialog => {
+      dialogNativoExibido = true;
+      await dialog.dismiss();
+    });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async () => {
+            throw new Error('clipboard indisponível');
+          },
+        },
+      });
+    });
+
+    await page.goto('/4sqmet/version.php');
+    await page.getByRole('button', { name: 'Copiar JSON' }).click();
+
+    await expect(page.locator('#copy-feedback')).toContainText('Não foi possível copiar o JSON.');
+    expect(dialogNativoExibido).toBe(false);
+  });
+
 });

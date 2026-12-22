@@ -126,6 +126,16 @@ async function fecharDias(page: Page) {
   await page.getByRole('menuitem', { name: 'Fechar', exact: true }).click();
 }
 
+async function responderConfirmacaoHoras(page: Page, confirmar: boolean) {
+  const backdrop = page.locator('#session-manager-dialog-backdrop');
+  await expect(backdrop).toBeVisible();
+  const mensagem = await page.locator('#session-manager-dialog-message').innerText();
+  const botao = confirmar ? '#session-manager-dialog-confirm' : '#session-manager-dialog-cancel';
+  await page.locator(botao).click();
+  await expect(backdrop).toBeHidden();
+  return mensagem;
+}
+
 test.describe('Edição de horas', () => {
   test('atalho abre para a linha, preserva a seleção e permite alternar o escopo', async ({ page }) => {
     await abrirEditor(page, false, { respostaHours: { hours: {} } });
@@ -1183,14 +1193,13 @@ test.describe('Edição de horas', () => {
     }] });
     await abrirHoras(page, false);
     await page.getByLabel('Aberto 24/7').check();
-    let aviso = '';
-    page.once('dialog', async dialog => { aviso = dialog.message(); await dialog.dismiss(); });
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    const aviso = await responderConfirmacaoHoras(page, false);
     expect(aviso).toContain('removerá rótulos');
     expect(aviso).toContain('agendas diferentes');
     await expect(page.locator('#dlg_hours')).toBeVisible();
-    page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await responderConfirmacaoHoras(page, true);
     const esperado = [1, 2, 3, 4, 5, 6, 7].map(dia => `${dia},0000,2400`).join(';');
     await expect(page.locator('input[name=hours]').nth(0)).toHaveValue(esperado);
     await expect(page.locator('input[name=hours]').nth(1)).toHaveValue(esperado);
@@ -1320,8 +1329,8 @@ test.describe('Edição de horas', () => {
     await page.getByLabel('Aplicar horário(s) a todos os locais').check();
     await expect(page.locator('#hoursStatus')).toContainText('Configure os dias');
     await page.getByLabel('Aberto 24/7').check();
-    page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await responderConfirmacaoHoras(page, true);
     expect(await page.evaluate(() => window.linhasEditadas)).toEqual([0, 1]);
 
     await abrirHoras(page, false);
@@ -1368,8 +1377,8 @@ test.describe('Edição de horas', () => {
     await expect(page.locator('#hoursContainer')).toContainText('24 horas');
     liberar();
     await expect(page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true })).toBeEnabled();
-    page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await responderConfirmacaoHoras(page, true);
     expect(await page.evaluate(() => window.linhasEditadas)).toEqual([0, 1]);
   });
 
@@ -1484,8 +1493,8 @@ test.describe('Edição de horas', () => {
     await abrirEditor(page);
     await abrirHoras(page);
     await page.getByLabel('Aberto 24/7').check();
-    page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await responderConfirmacaoHoras(page, true);
     const snapshot = await page.evaluate(() => {
       const w = window as Window & { csv: string[][]; horarios: Array<{ valor: string }> };
       return { csv: w.csv, horarios: w.horarios.map(item => item?.valor) };
@@ -1514,12 +1523,12 @@ test.describe('Edição de horas', () => {
     await page.locator('#hoursModeToggle').click();
     await page.locator('#hoursPasteNew').fill('seg 08:00–22:00');
     await page.getByRole('button', { name: 'Importar' }).click();
-    page.once('dialog', dialog => dialog.dismiss());
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await responderConfirmacaoHoras(page, false);
     await expect(page.locator('#dlg_hours')).toBeVisible();
     expect(await page.evaluate(() => (window as Window & { linhasEditadas: number[] }).linhasEditadas)).toEqual([]);
-    page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await responderConfirmacaoHoras(page, true);
     const values = await page.evaluate(() =>
       window.horarios.map(item => item?.valor)
     );
@@ -1541,15 +1550,13 @@ test.describe('Edição de horas', () => {
           w.dijit.byId('selecao0').set('checked', true);
         });
       }
-      let avisos = 0;
-      page.on('dialog', async dialog => { avisos++; await dialog.dismiss(); });
       await abrirHoras(page);
       await expect(page.locator('#hoursStatus')).toContainText('Configure os dias');
       await page.locator('#hoursPasteNew').fill('seg 09:00–17:00');
       await page.getByRole('button', { name: 'Importar' }).click();
       await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
       await expect(page.locator('#dlg_hours')).toBeHidden();
-      expect(avisos).toBe(0);
+      await expect(page.locator('#session-manager-dialog-backdrop')).toBeHidden();
       for (let i = 0; i < quantidade; i++)
         await expect(page.locator('input[name=hours]').nth(i)).toHaveValue('1,0900,1700');
     });
@@ -1564,9 +1571,8 @@ test.describe('Edição de horas', () => {
     await abrirHoras(page);
     await page.locator('#hoursPasteNew').fill('seg 09:00–17:00');
     await page.getByRole('button', { name: 'Importar' }).click();
-    let mensagem = '';
-    page.once('dialog', async dialog => { mensagem = dialog.message(); await dialog.dismiss(); });
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    const mensagem = await responderConfirmacaoHoras(page, false);
     expect(mensagem).toContain(ids[1]);
     expect(mensagem).not.toContain(ids[0]);
     await expect(page.locator('#dlg_hours')).toBeVisible();
@@ -1585,8 +1591,8 @@ test.describe('Edição de horas', () => {
     await abrirEditor(page);
     await abrirHoras(page);
     await page.getByLabel('Aberto 24/7').check();
-    page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await responderConfirmacaoHoras(page, true);
     await page.route('https://api.foursquare.com/v2/**/proposeedit', route => route.fulfill({
       status: 400,
       headers: { 'access-control-allow-origin': '*' },
@@ -1631,8 +1637,8 @@ test.describe('Edição de horas', () => {
     await abrirEditor(page);
     await abrirHoras(page);
     await page.getByLabel('Aberto 24/7').check();
-    page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    await responderConfirmacaoHoras(page, true);
     await page.route('https://api.foursquare.com/v2/**/proposeedit', route => route.fulfill({
       headers: { 'access-control-allow-origin': '*' },
       json: { meta: { code: 200 }, response: route.request().url().includes(ids[0]) ? {} : { woes: {} } }
@@ -2433,9 +2439,8 @@ test.describe('Edição de horas', () => {
     await page.locator('#hoursEditStart').fill('09:00');
     await page.locator('#hoursEditEnd').fill('17:00');
     await page.getByRole('button', { name: 'Adicionar', exact: true }).filter({ visible: true }).click();
-    let mensagem = '';
-    page.once('dialog', async dialog => { mensagem = dialog.message(); await dialog.dismiss(); });
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    const mensagem = await responderConfirmacaoHoras(page, false);
     expect(mensagem).toContain(`Os horários existentes do local ${ids[0]} não puderam ser lidos.`);
     expect(mensagem).not.toContain('dos locais');
     await expect(page.locator('#dlg_hours')).toBeVisible();
@@ -2453,9 +2458,8 @@ test.describe('Edição de horas', () => {
     await page.locator('#hoursEditStart').fill('09:00');
     await page.locator('#hoursEditEnd').fill('17:00');
     await page.getByRole('button', { name: 'Adicionar', exact: true }).filter({ visible: true }).click();
-    let mensagem = '';
-    page.once('dialog', async dialog => { mensagem = dialog.message(); await dialog.dismiss(); });
     await page.getByRole('button', { name: 'OK', exact: true }).filter({ visible: true }).click();
+    const mensagem = await responderConfirmacaoHoras(page, false);
     expect(mensagem).toContain(`Os horários do local ${ids[0]} não foram retornados.`);
     await expect(page.locator('#dlg_hours')).toBeVisible();
   });

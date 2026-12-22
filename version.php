@@ -370,6 +370,7 @@ header('Content-Type: text/html; charset=utf-8');
         <div class="json-section">
             <h3>📄 JSON Completo (API)</h3>
             <button class="copy-button" onclick="copyJSON()">Copiar JSON</button>
+            <p id="copy-feedback" role="status" aria-live="polite" hidden style="margin: 8px 0 0; color: #b91c1c;"></p>
             <pre id="json-content"><?= json_encode($buildInfo, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></pre>
         </div>
 
@@ -384,6 +385,9 @@ header('Content-Type: text/html; charset=utf-8');
         function copyJSON() {
             const jsonText = document.getElementById('json-content').textContent;
             navigator.clipboard.writeText(jsonText).then(() => {
+                const feedback = document.getElementById('copy-feedback');
+                feedback.hidden = true;
+                feedback.textContent = '';
                 const button = document.querySelector('.copy-button');
                 const originalText = button.textContent;
                 button.textContent = '✓ Copiado!';
@@ -393,7 +397,12 @@ header('Content-Type: text/html; charset=utf-8');
                     button.style.background = '#667eea';
                 }, 2000);
             }).catch(err => {
-                alert('Erro ao copiar: ' + err);
+                console.error('❌ Erro ao copiar JSON:', err);
+                const feedback = document.getElementById('copy-feedback');
+                feedback.textContent = 'Não foi possível copiar o JSON. Verifique as permissões do navegador e tente novamente.';
+                feedback.hidden = false;
+                feedback.setAttribute('role', 'alert');
+                feedback.setAttribute('aria-live', 'assertive');
             });
         }
     </script>
