@@ -264,7 +264,7 @@ Isso elimina o alerta `AH00558: Could not reliably determine the server's fully 
      "build_date": "2026-03-05T00:29:50Z",
      "commit_hash": "ddcf206...",
      "branch": "refactor-ia",
-     "version": "v3.5.1",
+     "version": "v3.5.2",
      "build_source": "local",
      "environment": "production"
    }
@@ -522,7 +522,7 @@ Todos os jobs que precisam de informações Git devem usar `fetch-depth: 0`:
 **Por quê?**
 - Sem isso, apenas o último commit é baixado (shallow checkout)
 - `git describe --tags` pode não encontrar tags e retornar apenas o hash curto
-- O build usa `package.json` como fallback e mantém `v3.5.1`; sem histórico/tag completos, não acrescenta o sufixo de commit
+- O build usa `package.json` como fallback e mantém `v3.5.2`; sem histórico/tag completos, não acrescenta o sufixo de commit
 - O hash e o branch atuais ainda são registrados no `build-info.json`
 
 **Características:**
@@ -611,12 +611,12 @@ O build mantém o resultado de `git describe` apenas quando ele corresponde à v
 ```json
 // Fallback quando não há descrição/tag correspondente
 {
-  "version": "v3.5.1"
+  "version": "v3.5.2"
 }
 
 // Tag correspondente e commits posteriores
 {
-  "version": "v3.5.1-1-gabc1234"
+  "version": "v3.5.2-1-gabc1234"
 }
 ```
 
@@ -637,7 +637,7 @@ jobs:
 ```bash
 # Com tags e histórico completos, deve retornar a descrição SemVer
 git describe --tags --always
-# v3.5.1-1-gabc1234
+# v3.5.2-1-gabc1234
 ```
 
 ### Problema: `build-info.json` mostra commit antigo

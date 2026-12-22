@@ -93,7 +93,7 @@ GitHub Actions (deploy.yml)
   "commit_hash": "ddcf2069344788632b19934b404ea60f77cb4c78",
   "commit_short": "ddcf206",
   "branch": "refactor-ia",
-  "version": "v3.5.1",
+  "version": "v3.5.2",
   "build_source": "local",
   "environment": "production"
 }

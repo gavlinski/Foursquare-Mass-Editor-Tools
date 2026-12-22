@@ -1,5 +1,18 @@
 # Changelog
 
+## Version 3.5.2 (2026-12-22)
+
+**Opening-Hours Editing:**
+- Added a pencil shortcut to edit one venue's hours directly from its row, with the option to target all eligible venues without changing the existing selection.
+- Added Shift-click day-range selection in the hours editor, with contextual guidance and keyboard-accessible controls.
+- Fixed parsing of pasted time intervals with minutes, added `|` as a separator, and improved validation messages for invalid times.
+
+**Selection and Feedback:**
+- Shared saved editable-field selections across import and search panels, preserving preferences for fields unavailable in a given panel and supporting older cookies.
+- Replaced native alerts and confirmations in affected forms and editing actions with application dialogs, including the hours replacement confirmation and CSV session-expiration flow.
+- Displayed clipboard errors inline on the version page and removed redundant success alerts when copying exported URLs.
+- Expanded browser regression coverage for hours, shared field selections, and notification handling.
+
 ## Version 3.5.1 (2026-12-20)
 
 **Security Updates:**

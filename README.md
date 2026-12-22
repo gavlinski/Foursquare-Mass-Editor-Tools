@@ -1,14 +1,15 @@
 # Foursquare Mass Editor Tools (Elio Tools)
 
-**Version 3.5.1** - PHP Security Update
+**Version 3.5.2** - Opening-Hours and Editor Usability Improvements
 
 A comprehensive collection of **Superuser Tools** for Foursquare venues mass/bulk editing and searching, powered by the Foursquare API v2. This project has been **completely modernized** with a hybrid architecture combining modern PHP 8.5.14+ features with legacy compatibility.
 
-## 🚀 Version 3.5.1 Highlights
+## 🚀 Version 3.5.2 Highlights
 
-- ✅ Require PHP 8.5.14 or newer for security fixes in the Apache module
-- ✅ Run the application, Dev Container, and CI on PHP 8.5.14
-- ✅ Update Composer platform requirements and migration documentation
+- ✅ Open the hours editor directly from a venue row and select day ranges with Shift-click
+- ✅ Paste time intervals with minutes and vertical-bar separators, with clearer validation errors
+- ✅ Share editable-field preferences across import and search panels
+- ✅ Use consistent application dialogs and inline feedback for affected actions
 
 ## 🎯 Key Features
 
@@ -39,7 +40,7 @@ In the manual editor, select days and enter opening and closing times with local
 
 Configured start days replace their regular intervals and retain other days; adding only named segments preserves that day's regular intervals. Overnight intervals belong to their starting day. Named segments use `day,start,end,label` (for example, `7,1400,2000,Lojas`) and remain in the row field and modal proposal when other intervals are changed, except when explicitly closing/removing that day or selecting 24/7. Removing every interval in the modal sends `hours=:` to the v2 propose-edit endpoint; successful removal was confirmed in the venue edit history and a subsequent `/hours` response of `{}`. Venues with confirmed empty hours do not trigger the replacement warning. If hours exist but cannot be interpreted, full replacement requires confirmation; a missing hours field remains unknown and triggers the `/hours` lookup when available. Paste API segments such as `1,0800,2200;2,0800,2200`, or Portuguese and English groups such as `Seg-Sáb 10h30–14h30 | 19h–23h`, `seg a sex 10h-23h, sáb e dom 12h-02h` and `M-F 10:00 am - 11:00 pm, Sat to Sun 12 pm - 2 am`. Separate intervals with a comma, semicolon, vertical bar or newline. Times without any days apply every day; later intervals without days inherit the previous day group. Invalid or ambiguous text is rejected without changing the proposal. Exported CSV includes `hours` when selected; the CSV editor also imports and submits that column without local validation.
 
-### Current Capabilities (v3.5.1)
+### Current Capabilities (v3.5.2)
 - 🔐 **OAuth2 Authentication** with automatic token refresh
 - 📊 **Session Status Bar** with real-time monitoring
 - 🧹 **Cache Management** with automatic cleanup
