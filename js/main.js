@@ -18,7 +18,85 @@ function obterTokenPagina() {
 	return campo ? campo.value : "";
 }
 
-var camposImportarDentro = ["nome", "endereco", "ruatransversal", "bairro", "cidade", "estado", "codigopostal", "dentro", "telefone", "sitedaweb", "twitter", "facebook", "instagram", "latlng", "descricao", "menu", "redes", "horas"];
+var camposEditaveis = ["nome", "endereco", "ruatransversal", "bairro", "cidade", "estado", "codigopostal", "dentro", "telefone", "sitedaweb", "twitter", "facebook", "instagram", "latlng", "descricao", "menu", "redes", "horas"];
+var selecaoPadraoCampos = {
+	nome: true,
+	endereco: true,
+	ruatransversal: true,
+	bairro: false,
+	cidade: true,
+	estado: true,
+	codigopostal: true,
+	dentro: false,
+	telefone: true,
+	sitedaweb: true,
+	twitter: false,
+	facebook: false,
+	instagram: false,
+	latlng: false,
+	descricao: false,
+	menu: false,
+	redes: true,
+	horas: false
+};
+
+function lerSelecaoCamposCompartilhada() {
+	var cookieCampos = dojo.cookie("campos");
+	var selecao = {};
+	camposEditaveis.forEach(function(nome) {
+		selecao[nome] = selecaoPadraoCampos[nome];
+	});
+
+	if (cookieCampos === undefined || cookieCampos === null) {
+		return { selecao: selecao, existe: false };
+	}
+
+	var valores = cookieCampos.split(".");
+	camposEditaveis.forEach(function(nome, indice) {
+		var posicao = indice;
+		if (nome === "redes") {
+			if (valores.length <= 17) {
+				selecao[nome] = false;
+				return;
+			}
+			posicao = 16;
+		} else if (nome === "horas") {
+			posicao = valores.length > 17 ? 17 : 16;
+		}
+		if (typeof valores[posicao] !== "undefined") {
+			selecao[nome] = valores[posicao] === "true";
+		}
+	});
+
+	return { selecao: selecao, existe: true };
+}
+
+function aplicarSelecaoCamposCompartilhada() {
+	var estado = lerSelecaoCamposCompartilhada();
+	for (var i = 1; i < 6; i++) {
+		camposEditaveis.forEach(function(nome) {
+			var widget = dijit.byId(nome + i);
+			if (widget) {
+				widget.set("checked", !widget.get("disabled") && estado.selecao[nome]);
+			}
+		});
+	}
+	return estado.existe;
+}
+
+function salvarSelecaoCamposCompartilhada(sufixo) {
+	var selecao = lerSelecaoCamposCompartilhada().selecao;
+	camposEditaveis.forEach(function(nome) {
+		var widget = dijit.byId(nome + sufixo);
+		if (widget && !widget.get("disabled")) {
+			selecao[nome] = Boolean(widget.get("checked"));
+		}
+	});
+	var valores = camposEditaveis.map(function(nome) {
+		return String(Boolean(selecao[nome]));
+	}).join(".");
+	dojo.cookie("campos", valores, { expires: 15 });
+}
 
 function posicionarResultadosAutocomplete(input, results, anchor, matchAnchorWidth) {
 	document.body.appendChild(results);
@@ -241,8 +319,7 @@ dojo.addOnLoad(function() {
 		}
 		//dojo.cookie("pagina", "", { expires: 15 });
 		//dojo.cookie("textarea", "", { expires: 15 });
-		var campos1 = dijit.byId("nome1").checked + "." + dijit.byId("endereco1").checked + "." + dijit.byId("ruatransversal1").checked + "." + dijit.byId("bairro1").checked + "." + dijit.byId("cidade1").checked + "." + dijit.byId("estado1").checked + "." + dijit.byId("codigopostal1").checked + "." + dijit.byId("dentro1").checked + "." + dijit.byId("telefone1").checked + "." + dijit.byId("sitedaweb1").checked + "." + dijit.byId("twitter1").checked + "." + dijit.byId("facebook1").checked + "." + dijit.byId("instagram1").checked + "." + dijit.byId("latlng1").checked + "." + dijit.byId("descricao1").checked + "." + dijit.byId("menu1").checked + "." + dijit.byId("redes1").checked + "." + dijit.byId("horas1").checked;
-		dojo.cookie("campos", campos1, { expires: 15 });
+		salvarSelecaoCamposCompartilhada(1);
 		dojo.cookie("accordion", dijit.byId("accordion").selectedChildWidget.id, { expires: 15 });
 	});
 	
@@ -266,8 +343,7 @@ dojo.addOnLoad(function() {
 		}
 		dojo.cookie("pagina", dijit.byId("pagina").value, { expires: 15 });
 		//dojo.cookie("textarea", "", { expires: 15 });
-		var campos2 = dijit.byId("nome2").checked + "." + dijit.byId("endereco2").checked + "." + dijit.byId("ruatransversal2").checked + "." + dijit.byId("bairro2").checked + "." + dijit.byId("cidade2").checked + "." + dijit.byId("estado2").checked + "." + dijit.byId("codigopostal2").checked + "." + dijit.byId("dentro2").checked + "." + dijit.byId("telefone2").checked + "." + dijit.byId("sitedaweb2").checked + "." + dijit.byId("twitter2").checked + "." + dijit.byId("facebook2").checked + "." + dijit.byId("instagram2").checked + "." + dijit.byId("latlng2").checked + "." + dijit.byId("descricao2").checked + "." + dijit.byId("menu2").checked + "." + dijit.byId("redes2").checked + "." + dijit.byId("horas2").checked;
-		dojo.cookie("campos", campos2, { expires: 15 });
+		salvarSelecaoCamposCompartilhada(2);
 		dojo.cookie("accordion", dijit.byId("accordion").selectedChildWidget.id, { expires: 15 });
 	});
 	
@@ -298,30 +374,17 @@ dojo.addOnLoad(function() {
 		}
 		//dojo.cookie("pagina", "", { expires: 15 });
 		dojo.cookie("textarea", locaisInformados, { expires: 15 });
-		var campos3 = dijit.byId("nome3").checked + "." + dijit.byId("endereco3").checked + "." + dijit.byId("ruatransversal3").checked + "." + dijit.byId("bairro3").checked + "." + dijit.byId("cidade3").checked + "." + dijit.byId("estado3").checked + "." + dijit.byId("codigopostal3").checked + "." + dijit.byId("dentro3").checked + "." + dijit.byId("telefone3").checked + "." + dijit.byId("sitedaweb3").checked + "." + dijit.byId("twitter3").checked + "." + dijit.byId("facebook3").checked + "." + dijit.byId("instagram3").checked + "." + dijit.byId("latlng3").checked + "." + dijit.byId("descricao3").checked + "." + dijit.byId("menu3").checked + "." + dijit.byId("redes3").checked + "." + dijit.byId("horas3").checked;
-		dojo.cookie("campos", campos3, { expires: 15 });
+		salvarSelecaoCamposCompartilhada(3);
 		dojo.cookie("accordion", dijit.byId("accordion").selectedChildWidget.id, { expires: 15 });
 	});
 	
 	var form_src = dijit.byId("f_src");
 	var ll_src = dijit.byId("ll");
 	function prepararCookiesBusca() {
-		var campos4 = dijit.byId("nome4").checked + "." + dijit.byId("endereco4").checked + "." + dijit.byId("ruatransversal4").checked + ".";
-		(dijit.byId("bairro4").disabled) ? campos4 += "false." : campos4 += dijit.byId("bairro4").checked + ".";
-		campos4 += dijit.byId("cidade4").checked + "." + dijit.byId("estado4").checked + "." + dijit.byId("codigopostal4").checked + ".";
-		(dijit.byId("dentro4").disabled) ? campos4 += "false." : campos4 += dijit.byId("dentro4").checked + ".";
-		campos4 += dijit.byId("telefone4").checked + "." + dijit.byId("sitedaweb4").checked + "." + dijit.byId("twitter4").checked + "." + dijit.byId("facebook4").checked + ".";
-		(dijit.byId("instagram4").disabled) ? campos4 += "false." : campos4 += dijit.byId("instagram4").checked + ".";
-		campos4 += dijit.byId("latlng4").checked + ".";
-		(dijit.byId("descricao4").disabled) ? campos4 += "false." : campos4 += dijit.byId("descricao4").checked + ".";
-		(dijit.byId("menu4").disabled) ? campos4 += "false." : campos4 += dijit.byId("menu4").checked + ".";
-		campos4 += dijit.byId("redes4").checked + ".";
-		(dijit.byId("horas4").disabled) ? campos4 += "false." : campos4 += dijit.byId("horas4").checked;
-
 		var categoryWidget = dijit.byId("categorySearchMain");
 		var search = [dijit.byId("query").value, dijit.byId("ll").value, dojo.byId("categoryId").value, dijit.byId("radius").value, dijit.byId("intent").value, dijit.byId("limit").value, categoryWidget ? categoryWidget.get("value") : ""];
 		dojo.cookie("search", JSON.stringify(search), { expires: 15 });
-		dojo.cookie("campos", campos4, { expires: 15 });
+		salvarSelecaoCamposCompartilhada(4);
 		dojo.cookie("accordion", dijit.byId("accordion").selectedChildWidget.id, { expires: 15 });
 	}
 	dojo.connect(form_src, "onSubmit", function(e) {
@@ -385,16 +448,10 @@ dojo.addOnLoad(function() {
 	var ll_dentro = dijit.byId("ll5");
 
 	function salvarEstadoImportarDentro() {
-		var campos = {};
-		camposImportarDentro.forEach(function(nome) {
-			var widget = dijit.byId(nome + "5");
-			campos[nome] = Boolean(widget && !widget.disabled && widget.checked);
-		});
 		var estado = {
 			parentId: dojo.byId("parentIdMain").value,
 			parentText: dijit.byId("parentSearchMain").get("value"),
-			ll: ll_dentro.get("value"),
-			campos: campos
+			ll: ll_dentro.get("value")
 		};
 		dojo.cookie("importar_dentro", JSON.stringify(estado), { expires: 15 });
 	}
@@ -417,12 +474,8 @@ dojo.addOnLoad(function() {
 				return;
 			}
 		}
-		var campos5 = camposImportarDentro.map(function(nome) {
-			var widget = dijit.byId(nome + "5");
-			return widget.disabled ? "false" : String(widget.checked);
-		}).join(".");
 		salvarEstadoImportarDentro();
-		dojo.cookie("campos", campos5, { expires: 15 });
+		salvarSelecaoCamposCompartilhada(5);
 		dojo.cookie("accordion", dijit.byId("accordion").selectedChildWidget.id, { expires: 15 });
 	});
 
@@ -459,43 +512,9 @@ dojo.ready(function() {
 		dojo.attr(dijit.byId("ll").textbox, "autocomplete", "on");
 		//dojo.attr(dijit.byId("near").textbox, "autocomplete", "on");
 		dojo.attr(dijit.byId("query").textbox, "autocomplete", "on");
-		if (dojo.cookie("campos") != undefined) {
-			var campos = dojo.cookie("campos").split(".");
-			//console.debug(campos);
-			for (i = 1; i < 6; i++) {
-				dijit.byId("nome" + i).attr("checked", (campos[0] === 'true'));
-				dijit.byId("endereco" + i).attr("checked", (campos[1] === 'true'));
-				dijit.byId("ruatransversal" + i).attr("checked", (campos[2] === 'true'));
-				(dijit.byId("bairro" + i).disabled) ? dijit.byId("bairro" + i).attr("checked", false) : dijit.byId("bairro" + i).attr("checked", (campos[3] === 'true'));
-				dijit.byId("cidade" + i).attr("checked", (campos[4] === 'true'));
-				dijit.byId("estado" + i).attr("checked", (campos[5] === 'true'));
-				dijit.byId("codigopostal" + i).attr("checked", (campos[6] === 'true'));
-				(dijit.byId("dentro" + i).disabled) ? dijit.byId("dentro" + i).attr("checked", false) : dijit.byId("dentro" + i).attr("checked", (campos[7] === 'true'));
-				dijit.byId("telefone" + i).attr("checked", (campos[8] === 'true'));
-				dijit.byId("sitedaweb" + i).attr("checked", (campos[9] === 'true'));
-				dijit.byId("twitter" + i).attr("checked", (campos[10] === 'true'));
-				dijit.byId("facebook" + i).attr("checked", (campos[11] === 'true'));
-				(dijit.byId("instagram" + i).disabled) ? dijit.byId("instagram" + i).attr("checked", false) : dijit.byId("instagram" + i).attr("checked", (campos[12] === 'true'));
-				dijit.byId("latlng"	+ i).attr("checked", (campos[13] === 'true'));
-				(dijit.byId("descricao" + i).disabled) ? dijit.byId("descricao" + i).attr("checked", false) : dijit.byId("descricao" + i).attr("checked", (campos[14] === 'true'));
-				(dijit.byId("menu" + i).disabled) ? dijit.byId("menu" + i).attr("checked", false) : dijit.byId("menu" + i).attr("checked", (campos[15] === 'true'));
-				if (campos.length > 17)
-					(dijit.byId("redes" + i).disabled) ? dijit.byId("redes" + i).attr("checked", false) : dijit.byId("redes" + i).attr("checked", (campos[16] === 'true'));
-				(dijit.byId("horas" + i).disabled) ? dijit.byId("horas" + i).attr("checked", false) : dijit.byId("horas" + i).attr("checked", (campos[campos.length > 17 ? 17 : 16] === 'true'));
-			}
+		if (aplicarSelecaoCamposCompartilhada()) {
 			dijit.byId("accordion").selectChild(dojo.cookie("accordion"), false);
 		} else {
-			for (i = 1; i < 6; i++) {
-				dijit.byId("nome" + i).attr("checked", true);
-				dijit.byId("endereco" + i).attr("checked", true);
-				dijit.byId("ruatransversal" + i).attr("checked", true);
-				dijit.byId("cidade" + i).attr("checked", true);
-				dijit.byId("estado" + i).attr("checked", true);
-				dijit.byId("codigopostal" + i).attr("checked", true);
-				dijit.byId("telefone" + i).attr("checked", true);
-				dijit.byId("sitedaweb" + i).attr("checked", true);
-				(dijit.byId("redes" + i).disabled) ? dijit.byId("redes" + i).attr("checked", false) : dijit.byId("redes" + i).attr("checked", true);
-			}
 			dijit.byId("accordion").selectChild("dijit_layout_ContentPane_3", false);
 		}
 		if (dojo.cookie("search") != undefined) {
@@ -520,22 +539,6 @@ dojo.ready(function() {
 				if (parentWidget) parentWidget.set("value", estadoDentro.parentText || "");
 				if (parentIdInput) parentIdInput.value = estadoDentro.parentId || "";
 				if (estadoDentro.ll !== undefined) dijit.byId("ll5").set("value", estadoDentro.ll || "");
-				if (estadoDentro.campos) {
-					var redesDentro = dijit.byId("redes5");
-					if (redesDentro && redesDentro.disabled) {
-						redesDentro.set("checked", false);
-						if (estadoDentro.campos.redes !== false) {
-							estadoDentro.campos.redes = false;
-							dojo.cookie("importar_dentro", JSON.stringify(estadoDentro), { expires: 15 });
-						}
-					}
-					camposImportarDentro.forEach(function(nome) {
-						var widget = dijit.byId(nome + "5");
-						if (widget && !widget.disabled && Object.prototype.hasOwnProperty.call(estadoDentro.campos, nome)) {
-							widget.set("checked", Boolean(estadoDentro.campos[nome]));
-						}
-					});
-				}
 			} catch (error) {
 				console.error("❌ Não foi possível restaurar os dados do painel de importação de locais internos:", error);
 				dojo.cookie("importar_dentro", null, { expires: -1 });

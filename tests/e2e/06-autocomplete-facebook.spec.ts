@@ -269,6 +269,88 @@ test.describe('Utilitários (sem sessão)', () => {
       meta: { code: 400, errorType: 'param_error', errorDetail: 'll is required' }
     }))).toContain('A API recusou a busca (param_error) porque a região (ll) está ausente ou inválida');
   });
+
+  test('seleção compartilhada preserva flags globais em controles desabilitados', () => {
+    const campos = ['nome', 'endereco', 'ruatransversal', 'bairro', 'cidade', 'estado', 'codigopostal', 'dentro', 'telefone', 'sitedaweb', 'twitter', 'facebook', 'instagram', 'latlng', 'descricao', 'menu', 'redes', 'horas'];
+    const selecaoPadrao = Object.fromEntries(campos.map(nome => [nome, false]));
+    let cookieCampos = Array(18).fill('true').join('.');
+    const dojo = {
+      cookie: (_nome: string, valor?: string) => {
+        if (typeof valor !== 'undefined') cookieCampos = valor;
+        return cookieCampos;
+      }
+    };
+    const ler = carregarFuncao<
+      () => { selecao: Record<string, boolean>; existe: boolean }
+    >('main.js', 'lerSelecaoCamposCompartilhada', ['dojo', 'camposEditaveis', 'selecaoPadraoCampos'], [dojo, campos, selecaoPadrao]);
+
+    for (const [sufixo, desabilitados] of [
+      [4, ['bairro', 'dentro', 'instagram', 'descricao', 'menu']],
+      [5, ['bairro', 'dentro', 'instagram', 'descricao', 'menu', 'redes']]
+    ] as Array<[number, string[]]>) {
+      cookieCampos = Array(18).fill('true').join('.');
+      const widgets: Record<string, { get: (propriedade: string) => boolean }> = {};
+      campos.forEach(nome => {
+        widgets[`${nome}${sufixo}`] = {
+          get: (propriedade: string) => propriedade === 'disabled' ? desabilitados.includes(nome) : false
+        };
+      });
+      const salvar = carregarFuncao<(indice: number) => void>(
+        'main.js',
+        'salvarSelecaoCamposCompartilhada',
+        ['lerSelecaoCamposCompartilhada', 'camposEditaveis', 'dojo', 'dijit'],
+        [ler, campos, dojo, { byId: (id: string) => widgets[id] }]
+      );
+
+      salvar(sufixo);
+
+      const valoresSalvos = cookieCampos.split('.');
+      for (const campo of desabilitados) {
+        expect(valoresSalvos[campos.indexOf(campo)]).toBe('true');
+      }
+      expect(valoresSalvos[0]).toBe('false');
+    }
+  });
+
+  test('aplicação global sincroniza todos os painéis respeitando os controles desabilitados', () => {
+    const campos = ['nome', 'endereco', 'ruatransversal', 'bairro', 'cidade', 'estado', 'codigopostal', 'dentro', 'telefone', 'sitedaweb', 'twitter', 'facebook', 'instagram', 'latlng', 'descricao', 'menu', 'redes', 'horas'];
+    const desabilitadosPorPainel: Record<number, string[]> = {
+      4: ['bairro', 'dentro', 'instagram', 'descricao', 'menu'],
+      5: ['bairro', 'dentro', 'instagram', 'descricao', 'menu', 'redes']
+    };
+    const widgets: Record<string, { get: (propriedade: string) => boolean; set: (propriedade: string, valor: unknown) => void; checked: boolean; disabled: boolean }> = {};
+    for (let painel = 1; painel < 6; painel++) {
+      campos.forEach(nome => {
+        const disabled = (desabilitadosPorPainel[painel] || []).includes(nome);
+        const widget = {
+          checked: false,
+          disabled,
+          get(propriedade: string) {
+            return propriedade === 'disabled' ? this.disabled : this.checked;
+          },
+          set(propriedade: string, valor: unknown) {
+            if (propriedade === 'checked') this.checked = Boolean(valor);
+          }
+        };
+        widgets[`${nome}${painel}`] = widget;
+      });
+    }
+    const selecao = Object.fromEntries(campos.map(nome => [nome, true]));
+    const aplicar = carregarFuncao<() => boolean>(
+      'main.js',
+      'aplicarSelecaoCamposCompartilhada',
+      ['lerSelecaoCamposCompartilhada', 'camposEditaveis', 'dijit'],
+      [() => ({ selecao, existe: true }), campos, { byId: (id: string) => widgets[id] }]
+    );
+
+    expect(aplicar()).toBe(true);
+    for (let painel = 1; painel < 6; painel++) {
+      campos.forEach(nome => {
+        const widget = widgets[`${nome}${painel}`];
+        expect(widget.checked).toBe(!widget.disabled);
+      });
+    }
+  });
 });
 
 test.describe('Main: autocompletes e aba "dentro"', () => {
@@ -559,6 +641,82 @@ test.describe('Main: autocompletes e aba "dentro"', () => {
     await expect(page.locator('#nome5')).not.toBeChecked();
     await expect(page.locator('#telefone5')).toBeChecked();
     await expect(page.locator('#facebook5')).toBeChecked();
+    await expect(page.locator('#redes3')).toBeChecked();
+    await expect(page.locator('#redes5')).not.toBeChecked();
+  });
+
+  test('aplica a seleção global em todos os painéis sem marcar campos indisponíveis', async ({ page }) => {
+    await skipIfUnauthenticated(page);
+    await page.goto('/4sqmet/main.php');
+    await page.waitForFunction(() => Boolean((window as any).dijit?.byId('accordion')));
+    await page.evaluate(() => {
+      const w = window as any;
+      const selecaoGlobal = [
+        true, false, true, true, false, true, false, true, true,
+        false, true, false, true, false, true, true, true, false
+      ].map(String).join('.');
+      w.dojo.cookie('campos', selecaoGlobal, { expires: 15 });
+      w.dojo.cookie('importar_dentro', JSON.stringify({
+        parentId: '5a177d2ce1f0aa75261b40b6',
+        parentText: 'Local anterior',
+        ll: '-29.914254,-51.165327',
+        campos: { nome: false, telefone: false, facebook: true, redes: false }
+      }), { expires: 15 });
+      window.location.reload();
+    });
+
+    await expect(page.locator('#nome5')).toBeChecked();
+    await expect(page.locator('#telefone5')).toBeChecked();
+    await expect(page.locator('#facebook5')).not.toBeChecked();
+    await expect(page.locator('#parentSearchMain')).toHaveValue('Local anterior');
+    await expect(page.locator('#parentIdMain')).toHaveValue('5a177d2ce1f0aa75261b40b6');
+    await expect(page.locator('#ll5')).toHaveValue('-29.914254,-51.165327');
+
+    for (const id of ['bairro', 'dentro', 'instagram', 'descricao', 'menu']) {
+      await expect(page.locator(`#${id}3`)).toBeChecked();
+      await expect(page.locator(`#${id}4`)).toBeDisabled();
+      await expect(page.locator(`#${id}4`)).not.toBeChecked();
+      await expect(page.locator(`#${id}5`)).toBeDisabled();
+      await expect(page.locator(`#${id}5`)).not.toBeChecked();
+    }
+    await expect(page.locator('#redes3')).toBeChecked();
+    await expect(page.locator('#redes4')).toBeChecked();
+    await expect(page.locator('#redes5')).toBeDisabled();
+    await expect(page.locator('#redes5')).not.toBeChecked();
+  });
+
+  test('salvar pela Pesquisa preserva campos globais desabilitados nessa aba', async ({ page }) => {
+    await skipIfUnauthenticated(page);
+    await page.route('**/4sqmet/search.php', async route => {
+      await route.fulfill({ status: 302, headers: { location: 'main.php' } });
+    });
+    await page.goto('/4sqmet/main.php');
+    await page.waitForFunction(() => Boolean((window as any).dijit?.byId('accordion')));
+    await page.evaluate(() => {
+      const w = window as any;
+      w.dojo.cookie('campos', Array(18).fill('true').join('.'), { expires: 15 });
+      window.location.reload();
+    });
+    await page.waitForFunction(() => Boolean((window as any).dijit?.byId('f_src')));
+    await page.evaluate(() => {
+      const w = window as any;
+      const pane = w.dijit.byId('accordion').getChildren().find((child: { domNode: HTMLElement }) =>
+        child.domNode.querySelector('#f_src')
+      );
+      w.dijit.byId('accordion').selectChild(pane, false);
+    });
+    await page.locator('#ll').fill('-29.914254,-51.165327');
+
+    await Promise.all([
+      page.waitForNavigation({ url: '**/main.php' }),
+      page.getByRole('button', { name: /Continuar/i }).filter({ visible: true }).click()
+    ]);
+
+    for (const id of ['bairro', 'dentro', 'instagram', 'descricao', 'menu']) {
+      await expect(page.locator(`#${id}3`)).toBeChecked();
+      await expect(page.locator(`#${id}4`)).toBeDisabled();
+      await expect(page.locator(`#${id}4`)).not.toBeChecked();
+    }
   });
 
   test('campo Dentro explica erro 400 retornado pela API', async ({ page }) => {
