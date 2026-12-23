@@ -72,6 +72,10 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    ...(process.env.PLAYWRIGHT_WEBKIT === '1' ? [{
+      name: 'webkit-iphone',
+      use: { ...devices['iPhone 13'] },
+    }] : []),
   ],
 
   outputDir: 'test-results',

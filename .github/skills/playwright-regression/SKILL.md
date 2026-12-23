@@ -307,6 +307,20 @@ PLAYWRIGHT_BROWSERS_PATH=/var/www/html/data/mcp/playwright/browsers npx playwrig
 O setup do Dev Container executa esse comando a cada inicialização para manter o cache alinhado
 à revisão exigida pela versão instalada do Playwright.
 
+### WebKit com perfil de iPhone
+
+Para validar o atalho de horários por toque também no WebKit, instale o navegador e suas
+dependências e habilite o projeto opcional, sem alterar a execução padrão ou o CI:
+
+```bash
+npx playwright install-deps webkit
+PLAYWRIGHT_BROWSERS_PATH=/var/www/html/data/mcp/playwright/browsers npx playwright install webkit
+PLAYWRIGHT_WEBKIT=1 npx playwright test tests/e2e/11-hours.spec.ts --project=webkit-iphone --grep 'atalho em dispositivos de toque'
+```
+
+O WebKit do Playwright no Linux emula o perfil de iPhone, mas não é o Safari do iOS nem
+reproduz o teclado virtual do dispositivo. Confirme o resultado também em um iPhone real.
+
 ---
 
 ## Integração CI/CD

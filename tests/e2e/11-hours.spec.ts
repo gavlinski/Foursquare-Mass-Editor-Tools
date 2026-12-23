@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 
 declare global {
   interface Window {
@@ -19,6 +19,7 @@ declare global {
     salvarVenues(): void;
     retryRequest(index: number): void;
     carregarHorarioVenue(index: number, token: string): Promise<void>;
+    abrirEditorHoras(index?: number): void;
     testeBuscaHoras: Promise<void>;
   }
 }
@@ -140,6 +141,22 @@ async function responderConfirmacaoHoras(page: Page, confirmar: boolean) {
   return mensagem;
 }
 
+async function tocarNoElemento(page: Page, elemento: Locator, position?: { x: number; y: number }) {
+  if (test.info().project.name !== 'webkit-iphone') {
+    await elemento.tap({ position });
+    return;
+  }
+  await elemento.scrollIntoViewIfNeeded();
+  const caixa = await elemento.boundingBox();
+  if (!caixa) throw new Error('Elemento não disponível para toque.');
+  // Sem meta viewport, o WebKit emulado usa coordenadas da viewport visual.
+  const escala = await page.evaluate(() => window.visualViewport?.scale ?? 1);
+  await page.touchscreen.tap(
+    (caixa.x + (position?.x ?? caixa.width / 2)) * escala,
+    (caixa.y + (position?.y ?? caixa.height / 2)) * escala
+  );
+}
+
 test.describe('Edição de horas', () => {
   test('atalho abre para a linha, preserva a seleção e permite alternar o escopo', async ({ page }) => {
     await abrirEditor(page, false, { respostaHours: { hours: {} } });
@@ -184,27 +201,80 @@ test.describe('Edição de horas', () => {
 
     for (const perdeFoco of [false, true]) {
       test(`abre a modal ao tocar no lápis${perdeFoco ? ' mesmo se o toque retirar o foco' : ''}`, async ({ page }) => {
-        await abrirEditor(page, false, { respostaHours: { hours: {} } });
+        const respostaHours = perdeFoco ? { hours: { timeframes: [{
+          days: [1], open: [{ start: '0800', end: '1700' }]
+        }] } } : { hours: {} };
+        await abrirEditor(page, false, { respostaHours });
         const campo = page.locator('input[name=hours]').nth(1);
         const atalho = page.locator('#hoursShortcut1');
-        await campo.tap({ position: { x: 10, y: 10 } });
+        await expect(campo).toHaveValue(perdeFoco ? '1,0800,1700' : '');
+        await tocarNoElemento(page, campo, { x: 10, y: 10 });
         await expect(atalho).toBeVisible();
+        await page.evaluate(() => {
+          const abrir = window.abrirEditorHoras;
+          document.body.dataset.aberturasHoras = '0';
+          window.abrirEditorHoras = function(index) {
+            document.body.dataset.aberturasHoras = String(Number(document.body.dataset.aberturasHoras) + 1);
+            abrir(index);
+          };
+        });
         if (perdeFoco) {
           await atalho.evaluate(element => {
             const input = element.parentElement?.querySelector<HTMLInputElement>('input[name=hours]');
             if (!input) throw new Error('Campo de horas não encontrado.');
-            element.addEventListener('pointerdown', event => {
-              if (!event.defaultPrevented) input.blur();
-            }, { once: true });
+            element.addEventListener('pointerdown', () => input.blur(), { once: true });
           });
         }
-        await atalho.tap();
+        await tocarNoElemento(page, atalho);
         await expect(page.locator('#dlg_hours')).toBeVisible();
         await expect.poll(() => page.evaluate(() => window.horasDialogo.alvos)).toEqual([1]);
         await expect(page.locator('#selecao0')).not.toBeChecked();
         await expect(page.locator('#selecao1')).not.toBeChecked();
+        await page.waitForTimeout(750);
+        expect(await page.locator('body').getAttribute('data-aberturas-horas')).toBe('1');
       });
     }
+
+    test('não abre a modal nem bloqueia gestos de rolagem ou toques cancelados', async ({ page }) => {
+      await abrirEditor(page, false, { respostaHours: { hours: {} } });
+      const campo = page.locator('input[name=hours]').first();
+      const atalho = page.locator('#hoursShortcut0');
+      await tocarNoElemento(page, campo, { x: 10, y: 10 });
+      await expect(atalho).toBeVisible();
+      const naoBloqueados = await atalho.evaluate(elemento => {
+        const rect = elemento.getBoundingClientRect();
+        const x = (rect.left + rect.right) / 2;
+        const y = (rect.top + rect.bottom) / 2;
+        const toque = (identifier: number, clientX: number, clientY: number) => ({ identifier, clientX, clientY });
+        const emitir = (type: string, touches: ReturnType<typeof toque>[], changedTouches: ReturnType<typeof toque>[]) => {
+          const evento = new Event(type, { bubbles: true, cancelable: true });
+          Object.defineProperties(evento, {
+            touches: { value: touches },
+            changedTouches: { value: changedTouches }
+          });
+          return elemento.dispatchEvent(evento);
+        };
+        const inicio = toque(1, x, y);
+        emitir('touchstart', [inicio], [inicio]);
+        const movimento = toque(1, x + 100, y);
+        emitir('touchmove', [movimento], [movimento]);
+        emitir('touchmove', [inicio], [inicio]);
+        const rolado = emitir('touchend', [], [inicio]);
+        emitir('touchstart', [inicio], [inicio]);
+        const cancelado = emitir('touchcancel', [], [inicio]);
+        const fimCancelado = emitir('touchend', [], [inicio]);
+        emitir('touchstart', [inicio], [inicio]);
+        const fora = toque(1, rect.right + 1, y);
+        const terminouFora = emitir('touchend', [], [fora]);
+        emitir('touchstart', [inicio], [inicio]);
+        const segundo = toque(2, x, y);
+        emitir('touchstart', [inicio, segundo], [segundo]);
+        const multiplos = emitir('touchend', [], [inicio]);
+        return [rolado, cancelado, fimCancelado, terminouFora, multiplos];
+      });
+      expect(naoBloqueados).toEqual([true, true, true, true, true]);
+      await expect(page.locator('#dlg_hours')).toBeHidden();
+    });
   });
 
   test('atalho acompanha foco, hover e movimento reduzido sem alterar o layout', async ({ page }) => {

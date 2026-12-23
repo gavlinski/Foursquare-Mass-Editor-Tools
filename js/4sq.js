@@ -2493,14 +2493,50 @@ dojo.addOnLoad(inicializarSugestoesHoras);
 function inicializarAtalhosHoras() {
 	document.querySelectorAll(".hours-field-shortcut").forEach(function(atalho) {
 		createTooltip(atalho.id, "Editar horas", ["above"]);
-		atalho.addEventListener("pointerdown", function(event) {
-			// Mantém o atalho visível até o click em navegadores que não focam links por toque.
-			if (event.pointerType === "touch") event.preventDefault();
-		});
-		atalho.addEventListener("click", function(event) {
-			event.preventDefault();
+		var toque = null;
+		function abrir() {
 			var input = atalho.parentNode.querySelector("input[name=hours]");
 			abrirEditorHoras(indiceLinhaDoInput(input));
+		}
+		atalho.addEventListener("pointerdown", function(event) {
+			if (event.pointerType === "touch") event.preventDefault();
+		});
+		atalho.addEventListener("touchstart", function(event) {
+			if (event.touches.length !== 1 || event.changedTouches.length !== 1) {
+				toque = null;
+				return;
+			}
+			var ponto = event.changedTouches[0];
+			toque = { id: ponto.identifier, x: ponto.clientX, y: ponto.clientY };
+		}, { passive: true });
+		atalho.addEventListener("touchmove", function(event) {
+			if (!toque) return;
+			if (event.touches.length !== 1 || event.changedTouches.length !== 1) {
+				toque = null;
+				return;
+			}
+			var ponto = event.changedTouches[0];
+			var escala = window.visualViewport ? window.visualViewport.scale : 1;
+			var limite = 10 / escala;
+			if (ponto.identifier !== toque.id || Math.abs(ponto.clientX - toque.x) > limite ||
+				Math.abs(ponto.clientY - toque.y) > limite) toque = null;
+		}, { passive: true });
+		atalho.addEventListener("touchcancel", function() { toque = null; });
+		atalho.addEventListener("touchend", function(event) {
+			var inicio = toque;
+			toque = null;
+			if (!inicio || event.defaultPrevented || event.touches.length || event.changedTouches.length !== 1) return;
+			var ponto = event.changedTouches[0];
+			var rect = atalho.getBoundingClientRect();
+			if (ponto.identifier !== inicio.id || ponto.clientX < rect.left || ponto.clientX > rect.right ||
+				ponto.clientY < rect.top || ponto.clientY > rect.bottom) return;
+			// iOS pode não gerar click depois que o campo perde o foco.
+			event.preventDefault();
+			abrir();
+		}, { passive: false });
+		atalho.addEventListener("click", function(event) {
+			event.preventDefault();
+			abrir();
 		});
 		atalho.addEventListener("keydown", function(event) {
 			if (event.key === " ") {
