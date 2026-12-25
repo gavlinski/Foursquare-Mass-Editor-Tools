@@ -551,7 +551,8 @@ foreach ($file as $f) {
                 <span id="hoursManualActions" class="hours-action-buttons">
                     <div id="hoursEditAdd" data-dojo-type="dijit.form.ComboButton" data-dojo-props="templateString:dojo.byId('hoursComboTemplate').innerHTML, optionsTitle:'Ações de horários', onClick:function(){ adicionarIntervaloHoras(); }" style="margin:0;">
                         <span>Adicionar</span>
-                        <div data-dojo-type="dijit.Menu" data-dojo-props="autoFocus:true">
+                        <!-- Bordas separadas evitam o corte do menu no WebKit com células de ícone ocultas. -->
+                        <div data-dojo-type="dijit.Menu" data-dojo-props="autoFocus:true" style="border-collapse:separate; border-spacing:0;">
                             <div id="hoursEditCloseDays" data-dojo-type="dijit.MenuItem" data-dojo-props="templateString:dojo.byId('hoursMenuItemTemplate').innerHTML, onClick:function(){ fecharDiasHoras(); }">Fechar</div>
                             <div data-dojo-type="dijit.MenuItem" data-dojo-props="templateString:dojo.byId('hoursMenuItemTemplate').innerHTML, onClick:function(){ limparRascunhoHoras(); }">Limpar</div>
                             <div data-dojo-type="dijit.MenuSeparator"></div>
@@ -562,7 +563,7 @@ foreach ($file as $f) {
                 <span id="hoursPasteActions" class="hours-action-buttons" hidden>
                     <div id="hoursPasteNewButton" data-dojo-type="dijit.form.ComboButton" data-dojo-props="templateString:dojo.byId('hoursComboTemplate').innerHTML, optionsTitle:'Ações de horários', onClick:function(){ colarHoras(); }" style="margin:0;">
                         <span>Importar</span>
-                        <div data-dojo-type="dijit.Menu" data-dojo-props="autoFocus:true">
+                        <div data-dojo-type="dijit.Menu" data-dojo-props="autoFocus:true" style="border-collapse:separate; border-spacing:0;">
                             <div data-dojo-type="dijit.MenuItem" data-dojo-props="templateString:dojo.byId('hoursMenuItemTemplate').innerHTML, onClick:function(){ limparRascunhoHoras(); }">Limpar</div>
                             <div data-dojo-type="dijit.MenuSeparator"></div>
                             <div data-dojo-type="dijit.MenuItem" data-dojo-props="templateString:dojo.byId('hoursMenuItemTemplate').innerHTML, onClick:function(){ alternarModoHoras(false); }">Editar</div>

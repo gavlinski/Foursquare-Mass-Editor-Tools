@@ -638,6 +638,56 @@ test.describe('Edição de horas', () => {
     await expect(page.locator('#hoursContainer')).toContainText('10:00–18:00');
   });
 
+  test('preserva a borda direita dos menus de horários', async ({ page }) => {
+    await abrirEditor(page, false, { respostaHours: { hours: {} } });
+    await abrirHoras(page, false);
+    for (const [botao, itens, proximaAcao] of [
+      ['#hoursEditAdd_arrow', ['Fechar', 'Limpar', 'Colar'], 'Colar'],
+      ['#hoursPasteNewButton_arrow', ['Limpar', 'Editar'], 'Editar']
+    ] as const) {
+      if (test.info().project.name === 'webkit-iphone') {
+        await tocarNoElemento(page, page.locator(botao));
+      } else {
+        await page.locator(botao).click();
+      }
+      const menu = page.getByRole('menuitem', { name: itens[0], exact: true }).locator('xpath=ancestor::table');
+      await expect(menu).toBeVisible();
+      const { posicoes, cor } = await menu.evaluate(element => {
+        const caixa = element.getBoundingClientRect();
+        const cor = getComputedStyle(element).borderRightColor.match(/\d+/g)?.map(Number);
+        if (!cor || cor.length < 3) throw new Error('Cor da borda do menu indisponível.');
+        return {
+          cor,
+          posicoes: Array.from(element.querySelectorAll('[role=menuitem]'), item => {
+            const linha = item.getBoundingClientRect();
+            return (linha.top + linha.height / 2 - caixa.top) / caixa.height;
+          })
+        };
+      });
+      const imagem = await menu.screenshot({ scale: 'css' });
+      // Uma borda declarada na tabela ainda pode desaparecer ao renderizar células colapsadas.
+      const bordas = await page.evaluate(async ({ imagem, posicoes, cor }) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${imagem}`;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas indisponível para verificar a borda.');
+        ctx.drawImage(img, 0, 0);
+        return posicoes.map(posicao => {
+          const pixels = ctx.getImageData(img.width - 3, Math.floor(posicao * img.height), 3, 1).data;
+          return Array.from({ length: 3 }, (_, i) =>
+            Math.abs(pixels[i * 4] - cor[0]) + Math.abs(pixels[i * 4 + 1] - cor[1]) + Math.abs(pixels[i * 4 + 2] - cor[2])
+          );
+        });
+      }, { imagem: imagem.toString('base64'), posicoes, cor });
+      for (const linha of bordas) expect(Math.min(...linha)).toBeLessThan(80);
+      await menu.getByRole('menuitem', { name: proximaAcao, exact: true }).click();
+    }
+  });
+
   test('limpa apenas o rascunho do modo ativo e mantém as propostas', async ({ page }) => {
     await abrirEditor(page, false, { respostaHours: { hours: {} } });
     await abrirHoras(page, false);
